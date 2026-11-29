@@ -31,6 +31,17 @@ jobs:
           GOODREADS_USER_ID: ${{ vars.GOODREADS_USER_ID }}
           LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pull League of Comic Geeks lists (unofficial)
+        continue-on-error: true
+        run: |
+          cd scripts && npm install --no-save --no-audit --no-fund comicgeeks@1 && node locg.mjs
+        env:
+          LOCG_USER: ${{ vars.LOCG_USER }}
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v5
