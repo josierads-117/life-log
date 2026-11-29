@@ -115,7 +115,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .links{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .links a{font-size:14px;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
 .blk{margin:20px 0}.blk>h3{margin-bottom:10px}
-.stars{display:flex;gap:2px}.stars button{border:0;background:none;font-size:24px;padding:2px 4px;color:var(--line);min-height:40px}.stars button.on{color:#e3a008}
+.stars{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.star{position:relative;display:inline-block;font-size:32px;line-height:44px;width:34px;height:44px;color:var(--line);user-select:none;-webkit-user-select:none}.star::before{content:'★';position:absolute;left:0;top:0;width:var(--f);overflow:hidden;color:#e3a008}.star button{position:absolute;top:0;bottom:0;width:50%;border:0;background:none;padding:0}.star button:first-of-type{left:0}.star button:last-of-type{right:0}.rnum{margin-left:6px}
 .progress{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.progress i{display:block;height:100%;background:var(--acc)}
 .season{border:1px solid var(--line);border-radius:var(--r);background:var(--card);margin-bottom:10px;overflow:hidden}
 .season summary{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;min-height:50px}
@@ -253,6 +253,7 @@ function parseDateish(raw,preferPast){let s=String(raw||'').trim().replace(/^(st
 function dkey(v){if(!v)return '';let m;if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;if(/^\d{4}-\d{2}$/.test(v))return v+'-31';
   if(m=String(v).match(/(spring|summer|autumn|fall|winter)\s+(\d{4})/i))return `${m[2]}-${SEASONS[m[1].toLowerCase()]}-15`;
   if(m=String(v).match(/^(\d{4})$/))return m[1]+'-12-31';if(m=String(v).match(/(\d{4})/))return m[1]+'-12-31';return '9999'}
+const fmtRating=r=>Math.floor(r)+(r%1?'½':'')+' ★';
 function fmtD(v){if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return fmtDate(v);
   if(/^\d{4}-\d{2}$/.test(v)){const [y,mo]=v.split('-');const x=new Date(+y,+mo-1,15);return x.toLocaleDateString('en-GB',{month:'short',year:+y===new Date().getFullYear()?undefined:'numeric'})}return String(v)}
 const isFuture=v=>{const k=dkey(v);return !!k&&(k==='9999'||k>=today())};
@@ -324,13 +325,32 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();lo
 setInterval(()=>{if(!document.hidden)sync()},90000);
 
 /* ---------- feeds from Goodreads / Letterboxd (built by the GitHub Action) ---------- */
-async function loadFeeds(){try{const r=await fetch('data/feeds.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
+let locg=ls.get('shelf.locg',null);
+const seriesKey=n=>norm(String(n||'').replace(/\s*\((19|20)\d\d\)\s*$/,'').replace(/\s+vol(ume)?\.?\s*\d+$/i,''));
+async function loadLocg(){try{const r=await fetch('data/locg.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;locg=await r.json();ls.set('shelf.locg',locg);applyLocg();renderAll()}catch{}}
+function applyLocg(){if(!locg||!locg.ok)return;let ch=false;const all=[...(locg.series||[]),...(locg.wish||[])];
+  for(const it of items().filter(i=>i.type==='comic')){const k=seriesKey(it.title);let c=false;
+    const s=all.find(x=>seriesKey(x.name)===k);if(s&&s.url&&(it.ext||{}).locg!==s.url){it.ext={...(it.ext||{}),locg:s.url};c=true}
+    if(s&&s.cover&&!it.img){it.img=s.cover;c=true}
+    const pulls=(locg.pulls||[]).filter(p=>seriesKey(p.series)===k).map(p=>({num:p.num,date:p.date,url:p.url}));
+    if(JSON.stringify(pulls)!==JSON.stringify(it.pulls||[])){it.pulls=pulls;c=true}
+    if(c){it.u=now();ch=true}}
+  if(ch)persist()}
+function locgSuggestions(){if(!locg||!locg.ok)return[];const have=new Set(items().filter(i=>i.type==='comic').map(i=>seriesKey(i.title)));const out=[],seen=new Set();
+  const add=(name,cover,url,status,src)=>{const k=seriesKey(name);if(!k||have.has(k)||seen.has(k)||S.dis['lc'+k])return;seen.add(k);out.push({key:'lc'+k,src,status,r:{title:name,img:cover||'',ext:{locg:url}}})};
+  for(const p of locg.pulls||[])add(p.series,p.cover,'', 'doing','League of Comic Geeks · on your pull list');
+  for(const x of locg.series||[])add(x.name,x.cover,x.url,'doing','League of Comic Geeks · in your collection');
+  for(const x of locg.wish||[])add(x.name,x.cover,x.url,'want','League of Comic Geeks · wish list');
+  return out}
+async function loadFeeds(){loadLocg();try{const r=await fetch('data/feeds.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
 function findBook(b){return items().find(i=>(i.type==='book'||i.type==='comic')&&((b.id&&i.ext&&String(i.ext.gr)===String(b.id))||norm(i.title)===norm(b.title)))}
 function findFilm(f){return items().find(i=>i.type==='film'&&((f.tmdb&&i.ext&&String(i.ext.tmdb)===String(f.tmdb))||(norm(i.title)===norm(f.title)&&(!i.year||!f.year||String(i.year)===String(f.year)))))}
 function applyFeeds(){if(!feeds)return;let ch=false;
   const gr=feeds.goodreads||{};
   for(const b of gr.reading||[]){const it=findBook(b);if(!it)continue;let c=false;
-    if(it.status!=='doing'&&it.status!=='done'){it.status='doing';c=true}
+    /* a shelf only moves a book when it newly appears on that shelf, and only out of "To read": your own status here always wins */
+    if(it.grShelf!=='reading'){it.grShelf='reading';if(it.status==='want')it.status='doing';c=true}
+    if(b.img&&it.imgSrc!=='you'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr';c=true}
     if(b.id&&!(it.ext&&it.ext.gr)){it.ext={...(it.ext||{}),gr:b.id};c=true}
     /* only apply Goodreads progress when it has changed there, so pages typed in here aren't overwritten by an older value */
     const grKey=b.page!=null?'p'+b.page:b.pct!=null?'%'+b.pct:null;
@@ -338,38 +358,64 @@ function applyFeeds(){if(!feeds)return;let ch=false;
       if(b.page!=null){it.page=b.page;if(b.pages)it.pages=b.pages}else if(it.pages||b.pages){it.pages=it.pages||b.pages;it.page=Math.round(it.pages*b.pct/100)}
       it.pdate=b.date||today()}
     if(!it.pages&&b.pages){it.pages=b.pages;c=true}
-    if(!it.img&&b.img){it.img=b.img;c=true}
     if(c){it.u=now();ch=true}}
-  for(const b of gr.read||[]){const it=findBook(b);if(it&&it.status!=='done'&&it.status!=='dropped'){it.status='done';it.doneDate=b.date||today();if(it.pages)it.page=it.pages;it.u=now();ch=true}}
-  for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;let c=false;
-    if(it.status!=='done'){it.status='done';c=true}
-    if(f.date&&(!it.doneDate||f.date>it.doneDate)){it.doneDate=f.date;c=true}
-    if(f.rating&&!it.rating){it.rating=Math.round(f.rating);c=true}
+  for(const b of gr.read||[]){const it=findBook(b);if(!it||it.grShelf==='read')continue;it.grShelf='read';
+    if(it.status!=='done'&&it.status!=='dropped'){it.status='done';it.doneDate=b.date||today();if(it.pages)it.page=it.pages}
+    if(b.img&&it.imgSrc!=='you'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr'}it.u=now();ch=true}
+  for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;const key=f.link||(f.date+f.title);if(it.lbSeen===key)continue;let c=true;it.lbSeen=key;
+    if(it.status!=='done')it.status='done';
+    if(f.date&&(!it.doneDate||f.date>it.doneDate))it.doneDate=f.date;
+    if(f.rating&&!it.rating)it.rating=Math.round(f.rating*2)/2;
     if(f.tmdb&&!(it.ext&&it.ext.tmdb)){it.ext={...(it.ext||{}),tmdb:f.tmdb};c=true}
     if(c){it.u=now();ch=true}}
   if(ch)persist()}
-function suggestions(type){if(!feeds)return[];const out=[],seenK=new Set();
+function suggestions(type){if(type==='comic')return locgSuggestions();if(!feeds)return[];const out=[],seenK=new Set();
   if(type==='book'){const gr=feeds.goodreads||{};
     for(const b of gr.reading||[])if(!findBook(b)&&!S.dis['gr'+b.id])out.push({key:'gr'+b.id,src:'Goodreads · currently reading',status:'doing',r:{title:b.title,sub:b.author,img:b.img,pages:b.pages,page:b.page,ext:{gr:b.id,isbn:b.isbn}}});
     for(const b of gr.toread||[])if(!findBook(b)&&!S.dis['gr'+b.id])out.push({key:'gr'+b.id,src:'Goodreads · want to read',status:'want',r:{title:b.title,sub:b.author,img:b.img,pages:b.pages,ext:{gr:b.id,isbn:b.isbn}}})}
   if(type==='film')for(const f of (feeds.letterboxd||{}).diary||[])if(!findFilm(f)&&!S.dis['lb'+(f.tmdb||norm(f.title))])
-    out.push({key:'lb'+(f.tmdb||norm(f.title)),src:'Letterboxd · logged '+fmtDate(f.date),status:'done',r:{title:f.title,sub:f.year?String(f.year):'',year:f.year,img:f.poster,doneDate:f.date,rating:f.rating?Math.round(f.rating):0,ext:{tmdb:f.tmdb,lbxUrl:f.link}}});
+    out.push({key:'lb'+(f.tmdb||norm(f.title)),src:'Letterboxd · logged '+fmtDate(f.date),status:'done',r:{title:f.title,sub:f.year?String(f.year):'',year:f.year,img:f.poster,doneDate:f.date,rating:f.rating?Math.round(f.rating*2)/2:0,ext:{tmdb:f.tmdb,lbxUrl:f.link}}});
   return out.filter(x=>!seenK.has(x.key)&&seenK.add(x.key))}
 
 /* ---------- lookups ---------- */
 const WIKI_HINT={film:' film',game:' video game',comic:' comic',theatre:'',exhibition:' exhibition'};
 async function wikiSearch(q,type){const j=await getJSON(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=10&gsrsearch=${enc(q+(WIKI_HINT[type]||''))}&prop=pageimages|description|pageprops&piprop=thumbnail&pithumbsize=320&ppprop=wikibase_item`);
   const pages=Object.values((j.query||{}).pages||{}).sort((a,b)=>a.index-b.index);
-  return pages.map(p=>({title:p.title.replace(/ \((\d{4} )?(film|video game|play|musical|comics|comic|TV series|novel)\)$/i,''),sub:p.description||'',img:p.thumbnail&&p.thumbnail.source,ext:{wd:p.pageprops&&p.pageprops.wikibase_item,wp:p.title}}))}
+  return pages.map(p=>({first:((p.description||'').match(/\b(1[89]\d\d|20\d\d)\b/)||[])[0]||'',title:p.title.replace(/ \((\d{4} )?(film|video game|play|musical|comics|comic|TV series|novel)\)$/i,''),sub:p.description||'',img:p.thumbnail&&p.thumbnail.source,ext:{wd:p.pageprops&&p.pageprops.wikibase_item,wp:p.title}}))}
+const gbImg=v=>{const l=(v.imageLinks||{});const u=l.thumbnail||l.smallThumbnail||'';return u?u.replace(/^http:/,'https:').replace('&edge=curl','')+'&fife=w480':''};
+async function googleBooks(q,n=10){const j=await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${enc(q)}&maxResults=${n}&printType=books`);
+  return (j.items||[]).map(x=>{const v=x.volumeInfo||{};const isbn=((v.industryIdentifiers||[]).find(i=>i.type==='ISBN_13')||{}).identifier||'';
+    return {title:v.title+(v.subtitle&&v.title.length<12?': '+v.subtitle:''),author:(v.authors||[])[0]||'',first:(v.publishedDate||'').slice(0,4),sub:[(v.authors||[])[0],(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' · '),img:gbImg(v),pages:v.pageCount||0,isbn,ext:{gb:x.id,isbn}}})}
+/* Comic Vine: no CORS, so calls go through JSONP with your own key */
+function jsonp(url){return new Promise((res,rej)=>{const cb='cvcb'+uid();const sc=document.createElement('script');let done=false;
+  const clean=()=>{done=true;try{delete window[cb]}catch{}sc.remove();clearTimeout(tm)};
+  window[cb]=d=>{clean();res(d)};sc.onerror=()=>{if(!done){clean();rej(new Error(navigator.onLine?'Comic Vine did not respond':'offline'))}};
+  const tm=setTimeout(()=>{if(!done){clean();rej(new Error('Comic Vine timed out'))}},15000);
+  sc.src=url+(url.includes('?')?'&':'?')+'format=jsonp&json_callback='+cb;document.head.appendChild(sc)})}
+async function cv(path,params){if(!cfg.cv)throw new Error('No Comic Vine key');const d=await jsonp(`https://comicvine.gamespot.com/api/${path}/?api_key=${enc(cfg.cv.trim())}&${params}`);
+  if(d.status_code!==1)throw new Error(d.error||'Comic Vine error');return d}
+async function cvSearch(q){const d=await cv('search',`resources=volume&limit=12&query=${enc(q)}&field_list=id,name,start_year,publisher,count_of_issues,image,site_detail_url`);
+  return (d.results||[]).map(v=>({title:v.name,first:v.start_year||'',sub:[v.start_year,v.publisher&&v.publisher.name,v.count_of_issues?v.count_of_issues+' issues':''].filter(Boolean).join(' · '),img:v.image&&(v.image.medium_url||v.image.small_url||v.image.original_url)||'',ext:{cv:v.id,cvUrl:v.site_detail_url}}))}
+async function loadIssues(it){const id=it.ext.cv;let off=0,all=[];
+  for(let n=0;n<12;n++){const d=await cv('issues',`filter=volume:${enc(id)}&sort=cover_date:asc&limit=100&offset=${off}&field_list=id,issue_number,name,cover_date,store_date`);
+    all=all.concat(d.results||[]);off+=100;if(off>=(d.number_of_total_results||0))break}
+  const num=x=>{const f=parseFloat(x);return isNaN(f)?1e9:f};
+  it.iss=all.map(x=>[x.id,String(x.issue_number||''),x.name||'',x.store_date||x.cover_date||'']).sort((a,b)=>num(a[1])-num(b[1])||String(a[3]).localeCompare(String(b[3])));it.issAt=now();it.seenI=it.seenI||{}}
+function issInfo(it){const t=today(),iss=it.iss||[],seen=it.seenI||{};const out=iss.filter(e=>!e[3]||e[3]<=t);const readN=iss.filter(e=>seen[e[0]]).length;const next=out.find(e=>!seen[e[0]]);return {total:iss.length,out:out.length,readN,next}}
+function markNextIssue(it){const i=issInfo(it);if(!i.next)return;it.seenI={...(it.seenI||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';put('items',it);toast('Read #'+i.next[1])}
 async function search(type,q){
   if(type==='tv'){const j=await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q));
-    return j.slice(0,12).map(({show:s})=>({title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
-  if(type==='book'||type==='comic'){const j=await getJSON(`https://openlibrary.org/search.json?q=${enc(q)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,id_goodreads`);
-    const r=(j.docs||[]).map(d=>({title:d.title,sub:[d.author_name&&d.author_name[0],d.first_publish_year].filter(Boolean).join(' · '),img:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:'',pages:d.number_of_pages_median||0,ext:{ol:d.key,gr:d.id_goodreads&&d.id_goodreads[0],isbn:d.isbn&&d.isbn[0]}}));
+    return j.slice(0,12).map(({show:s})=>({first:s.premiered||'',title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
+  if(type==='comic'&&cfg.cv)return cvSearch(q);
+  if(type==='book'||type==='comic'){let [ol,gb]=await Promise.all([getJSON(`https://openlibrary.org/search.json?q=${enc(q)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,id_goodreads`).catch(()=>null),googleBooks(q).catch(()=>null)]);if(!ol&&!gb)throw new Error(navigator.onLine?'Book search failed':'offline');
+    const r=((ol||{}).docs||[]).map(d=>({first:d.first_publish_year?String(d.first_publish_year):'',title:d.title,author:d.author_name&&d.author_name[0],sub:[d.author_name&&d.author_name[0],d.first_publish_year].filter(Boolean).join(' · '),img:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`:'',pages:d.number_of_pages_median||0,ext:{ol:d.key,gr:d.id_goodreads&&d.id_goodreads[0],isbn:d.isbn&&d.isbn[0]}}));
+    /* Google Books usually has a sharper cover: use it where the titles match */
+    gb=gb||[];for(const x of r){const g=gb.find(g=>norm(g.title)===norm(x.title)&&(!x.author||!g.author||norm(g.author).split(' ').pop()===norm(x.author).split(' ').pop()));if(g){if(g.img)x.img=g.img;if(!x.pages&&g.pages)x.pages=g.pages;if(!x.ext.isbn&&g.isbn)x.ext.isbn=g.isbn}}
+    for(const g of gb)if(r.length<12&&!r.some(x=>norm(x.title)===norm(g.title)))r.push(g);
     if(type==='comic'&&r.length<4)return r.concat(await wikiSearch(q,type));return r}
   if(type==='film'&&cfg.tmdb){const k=cfg.tmdb.trim();const bearer=k.length>40;
     const j=await getJSON(`https://api.themoviedb.org/3/search/movie?query=${enc(q)}${bearer?'':'&api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});
-    return (j.results||[]).slice(0,12).map(m=>({title:m.title,year:(m.release_date||'').slice(0,4),sub:(m.release_date||'').slice(0,4),img:m.poster_path?'https://image.tmdb.org/t/p/w342'+m.poster_path:'',ext:{tmdb:m.id}}))}
+    return (j.results||[]).slice(0,12).map(m=>({first:m.release_date||'',title:m.title,year:(m.release_date||'').slice(0,4),sub:(m.release_date||'').slice(0,4),img:m.poster_path?'https://image.tmdb.org/t/p/w342'+m.poster_path:'',ext:{tmdb:m.id}}))}
   return wikiSearch(q,type)}
 /* background saves: many lookups at once write once, not hundreds of times */
 let softT=null;function softSave(rec){rec.u=now();S.items[rec.id]=rec;clearTimeout(softT);softT=setTimeout(()=>{persist();renderAll()},1200)}
@@ -380,12 +426,16 @@ async function wdLabels(ids){if(!ids.length)return {};const j=await getJSON(`htt
 async function enrich(it,quiet){
   try{
     if(it.type==='tv'&&it.ext&&it.ext.tvmaze)await loadEps(it);
+    /* a comic added from League of Comic Geeks or typed in: find its Comic Vine series by exact name */
+    if(it.type==='comic'&&cfg.cv&&!(it.ext&&it.ext.cv)){const r=(await cvSearch(it.title)).filter(x=>seriesKey(x.title)===seriesKey(it.title)).sort((a,b)=>(+b.first||0)-(+a.first||0))[0];if(r){it.ext={...(it.ext||{}),...r.ext};if(!it.img)it.img=r.img;if(!it.sub)it.sub=r.sub;if(!it.first)it.first=r.first}}
+    if(it.type==='comic'&&it.ext&&it.ext.cv&&cfg.cv)await loadIssues(it);
     if(it.ext&&it.ext.wd&&['film','book','comic','game'].includes(it.type)){
       const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${enc(it.ext.wd)}&props=claims&format=json&origin=*`);
       const c=((j.entities||{})[it.ext.wd]||{}).claims||{};const v=p=>{const x=c[p]&&c[p][0]&&c[p][0].mainsnak.datavalue;return x&&x.value};
       const lbx=v('P6127'),tmdb=v('P4947'),gr=v('P2969'),pub=v('P577');
       it.ext={...it.ext,...(lbx?{lbx}:{}),...(tmdb?{tmdb}:{}),...(gr?{gr}:{})};
       if(pub&&pub.time&&!it.year)it.year=pub.time.slice(1,5);
+      {const all=(c.P577||[]).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(all[0]&&(!it.first||all[0].length>it.first.length||all[0]<it.first))it.first=all[0]}
       if(it.type==='film'){
         /* UK release only: a publication date qualified with the UK as its place */
         if(!it.rel){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])it.rel=uk[0]}
@@ -402,14 +452,14 @@ async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/$
   const eps=((j._embedded||{}).episodes)||[];it.eps=eps.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{};
   const net=j.network,web=j.webChannel,country=(net&&net.country&&net.country.code)||(web&&web.country&&web.country.code)||'';
   /* UK dates only: UK channels, or streaming services that release worldwide on the same day */
-  const ukOk=country==='GB'||(!net&&!!web&&!web.country);it.ext={...it.ext,netc:country,web:!net&&!!web};
+  const ukOk=country==='GB'||(!net&&!!web&&!web.country);it.ext={...it.ext,netc:country,web:!net&&!!web,uk:ukOk};
   const t=today(),nx=it.eps.find(e=>e[4]&&e[4]>t);
   if(ukOk&&nx&&nx[2]<=1){it.relAuto=nx[4];it.relNote=it.eps.some(e=>e[1]<nx[1])?'S'+nx[1]:'Premiere'}else{delete it.relAuto;delete it.relNote}}
 function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(safeUrl(it.link)){let h='Link';try{h=new URL(it.link).hostname.replace(/^www\./,'')}catch{}L.push([h,it.link])}
   if(it.type==='film')L.push(['Letterboxd',e.lbx?`https://letterboxd.com/film/${enc(e.lbx)}/`:e.tmdb?`https://letterboxd.com/tmdb/${enc(e.tmdb)}/`:`https://letterboxd.com/search/films/${q}/`]);
-  if(it.type==='book'||it.type==='comic')L.push(['Goodreads',e.gr?`https://www.goodreads.com/book/show/${enc(e.gr)}`:e.isbn?`https://www.goodreads.com/book/isbn/${enc(e.isbn)}`:`https://www.goodreads.com/search?q=${q}`]);
-  if(it.type==='comic')L.push(['League of Comic Geeks',`https://leagueofcomicgeeks.com/search?keyword=${q}`]);
+  if(it.type==='book')L.push(['Goodreads',e.gr?`https://www.goodreads.com/book/show/${enc(e.gr)}`:e.isbn?`https://www.goodreads.com/book/isbn/${enc(e.isbn)}`:`https://www.goodreads.com/search?q=${q}`]);
+  if(it.type==='comic'){L.push(['League of Comic Geeks',safeUrl(e.locg)||`https://leagueofcomicgeeks.com/search?keyword=${q}`]);if(safeUrl(e.cvUrl))L.push(['Comic Vine',e.cvUrl])}
   if(it.type==='tv'&&e.tvmaze)L.push(['TVmaze',`https://www.tvmaze.com/shows/${enc(e.tvmaze)}`]);
   if(e.imdb)L.push(['IMDb',`https://www.imdb.com/title/${enc(e.imdb)}/`]);
   if(e.wp)L.push(['Wikipedia',`https://en.wikipedia.org/wiki/${enc(e.wp.replace(/ /g,'_'))}`]);
@@ -420,13 +470,16 @@ function epInfo(it){const eps=it.eps||[],seen=it.seen||{},t=today();const aired=
   const seenN=eps.filter(e=>seen[e[0]]).length;const next=aired.find(e=>!seen[e[0]]);return {total:eps.length,aired:aired.length,seenN,next}}
 const epCode=e=>`S${e[1]}E${e[2]}`;
 function progress(it){if(it.type==='tv'&&it.eps&&it.eps.length){const i=epInfo(it);return i.aired?i.seenN/i.aired:0}
+  if(it.type==='comic'&&it.iss&&it.iss.length){const i=issInfo(it);return i.out?i.readN/i.out:0}
   if(it.pages&&it.page)return Math.min(1,it.page/it.pages);return null}
 function subline(it){
+  if(it.type==='comic'&&it.status==='doing'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} out ${fmtD(nx.date)}`;if(i)return 'Up to date'}
   if(it.type==='tv'&&it.eps&&it.eps.length&&it.status==='doing'){const i=epInfo(it);return i.next?'Next: '+epCode(i.next):i.aired<i.total?'Up to date':'All watched'}
   if((it.type==='book'||it.type==='comic')&&it.status==='doing'&&it.page)return 'p. '+it.page+(it.pages?' of '+it.pages:'');
   const live=it.status!=='done'&&it.status!=='dropped';
   if(it.type==='theatre')return [it.date?fmtD(it.date)+(it.end?'–'+fmtD(it.end):''):(it.status==='done'&&it.doneDate?fmtDate(it.doneDate):''),it.venue].filter(Boolean).join(' · ')||it.sub||'';
-  if(it.type==='exhibition')return [live&&it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?(live?'Closes ':'')+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
+  if(it.type==='exhibition')return [live&&isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):'',live&&it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?(live?'Closes ':'')+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
+  if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
   if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
   if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir].filter(Boolean).join(' · ');
@@ -437,15 +490,16 @@ function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
-  for(const k of ['pages','page','year','doneDate','rating'])if(r[k])it[k]=r[k];if(it.status==='done'&&!it.doneDate)it.doneDate=today();
+  for(const k of ['pages','page','year','doneDate','rating','first'])if(r[k])it[k]=r[k];if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
   it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
-  put('items',it);applyFeeds();enrich(it);return it}
+  put('items',it);applyFeeds();if(type==='comic')applyLocg();enrich(it);return it}
 
 /* ---------- rendering ---------- */
 function poster(it,tag){const t=`var(--${it.type})`;const p=progress(it);
   return `<span class="poster" style="--t:${t}">${it.img&&safeUrl(it.img)?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="ph">${it.img?'':esc(it.title)}</span>${tag?`<span class="tag">${esc(TYPES[it.type].one)}</span>`:''}${p!=null&&it.status==='doing'?`<span class="bar"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</span>`}
 function quick(it){
+  if(it.type==='comic'&&it.status!=='done'&&it.iss&&it.iss.length){const i=issInfo(it);if(i.next)return `<button class="qa" data-act="nexti" data-id="${esc(it.id)}">✓ #${esc(i.next[1])}</button>`}
   if(it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length){const i=epInfo(it);if(i.next)return `<button class="qa" data-act="next" data-id="${esc(it.id)}">✓ ${epCode(i.next)}</button>`}
   const q=(s,l)=>`<button class="qa" data-act="status" data-s="${s}" data-id="${esc(it.id)}">${l}</button>`;
   if(it.status==='want')return it.type==='film'?q('done','Watched'):it.type==='theatre'?q('book','To book'):it.type==='exhibition'?q('done','Seen'):q('doing','Start');
@@ -462,17 +516,18 @@ function applyOrder(coll,ctx,ids,moved){const recs=ids.map(id=>S[coll][id]).filt
   const a=i>0?ordGet(recs[i-1],ctx):null,b=i<recs.length-1?ordGet(recs[i+1],ctx):null;let v=a==null&&b==null?0:a==null?b-1000:b==null?a+1000:(a+b)/2;
   if(a!=null&&b!=null&&!(a<v&&v<b)){recs.forEach((r,n)=>{ordSet(r,ctx,n*1000);r.u=now()})}else{ordSet(recs[i],ctx,v);recs[i].u=now()}
   persist();renderAll()}
-function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx)}" data-coll="${coll}">${recs.map((r,i)=>`<div class="ro" data-id="${esc(r.id)}">${coll==='items'?`<span class="th">${poster(r)}</span>`:''}<span class="grow">${esc(r.title||r.text)}${coll==='items'&&r.sub?`<div class="meta">${esc(r.sub)}</div>`:''}</span><button class="mv" data-act="mv" data-d="-1" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="mv" data-act="mv" data-d="1" aria-label="Move down" ${i<recs.length-1?'':'disabled'}>↓</button><span class="grip" aria-hidden="true">≡</span></div>`).join('')}</div>`}
+function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx)}" data-coll="${coll}">${recs.map((r,i)=>`<div class="ro" data-id="${esc(r.id)}">${coll==='items'?`<span class="th">${poster(r)}</span>`:''}<span class="grow">${esc(r.title||r.text||r.name)}${coll==='items'&&r.sub?`<div class="meta">${esc(r.sub)}</div>`:''}</span><button class="mv" data-act="mv" data-d="-1" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="mv" data-act="mv" data-d="1" aria-label="Move down" ${i<recs.length-1?'':'disabled'}>↓</button><span class="grip" aria-hidden="true">≡</span></div>`).join('')}</div>`}
 function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
-const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',year:'Release year, newest',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
+const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',first:'Original release, oldest first',firstNew:'Original release, newest first',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
 function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
 view.sort=ls.get('lifelog.sort',{});
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
+const firstKey=i=>i.first||(yearOf(i)?String(yearOf(i)):'~');
 function sortBy(a,mode){const cmp={
   added:(x,y)=>(y.added||0)-(x.added||0),updated:(x,y)=>(y.u||0)-(x.u||0),
   title:(x,y)=>sortTitle(x.title).localeCompare(sortTitle(y.title)),
-  year:(x,y)=>yearOf(y)-yearOf(x),rating:(x,y)=>(y.rating||0)-(x.rating||0),
+  first:(x,y)=>firstKey(x).localeCompare(firstKey(y)),firstNew:(x,y)=>(firstKey(y)==='~'?'':firstKey(y)).localeCompare(firstKey(x)==='~'?'':firstKey(x)),rating:(x,y)=>(y.rating||0)-(x.rating||0),
   finished:(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||''),
   progress:(x,y)=>(progress(y)??-1)-(progress(x)??-1),
   author:(x,y)=>String(x.sub||'~').toLowerCase().localeCompare(String(y.sub||'~').toLowerCase()),
@@ -485,26 +540,35 @@ function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,c
 function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
 
-function comingUp(){const out=[],t=today(),soon=k=>k&&k!=='9999'&&k>=t&&k<=new Date(Date.now()+150*864e5).toISOString().slice(0,10);
+/* Coming up: only the next two weeks, and only things with a real date */
+function nextIssueOut(it){const t=today();const x=(it.iss||[]).find(e=>e[3]&&e[3]>=t&&!(it.seenI||{})[e[0]]);if(x)return {num:x[1],date:x[3]};const p=(it.pulls||[]).find(e=>e.date>=t);return p?{num:p.num,date:p.date}:null}
+const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
+const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
+function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+14*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
   for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
-    if(i.type==='theatre'&&i.date&&dkey(i.date)>=t&&dkey(i.date)!=='9999')out.push([i,(i.status==='doing'?'Booked for ':'')+fmtD(i.date),i.date]);
-    else if(i.type==='exhibition'){if(i.opens&&soon(dkey(i.opens)))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(i.date&&soon(dkey(i.date)))out.push([i,'Closes '+fmtD(i.date),i.date])}
-    else if((i.type==='film'||i.type==='tv')&&soon(dkey(relOf(i))))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
-  return out.sort((a,b)=>dkey(a[2]).localeCompare(dkey(b[2])))}
+    if(i.type==='theatre'&&soon(i.date))out.push([i,(i.status==='doing'?'Booked for ':'')+fmtD(i.date),i.date]);
+    else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
+    else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit),i.visit]);
+    else if(i.type==='tv'){
+      if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
+      if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
+    else if(i.type==='comic'&&i.status==='doing'){const nx=nextIssueOut(i);if(nx&&soon(nx.date))out.push([i,`#${nx.num} out ${fmtD(nx.date)}`,nx.date])}}
+  return out.sort((a,b)=>a[2].localeCompare(b[2]))}
 function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
-  const upcoming=comingUp().slice(0,10);
+  const upcoming=comingUp().slice(0,20);
   const fr=friendsByNeed().slice(0,5);const tk=openTasks().slice(0,6);
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
-  ${upcoming.length?`<section><h3>Coming up</h3><div class="list">${upcoming.map(([i,label,v])=>`<button class="li" style="border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;width:100%" data-act="open" data-id="${esc(i.id)}"><span class="grow"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></span><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></button>`).join('')}</div></section>`:''}
+  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>`<button class="li" style="border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;width:100%" data-act="open" data-id="${esc(i.id)}"><span class="grow"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></span><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></button>`).join('')}</div></section>`:''}
   <div class="cols"><section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>
   <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section></div>`}
 
-function tabLists(type){return Object.values(S.lists).filter(l=>l.type===type||(!l.type&&items().some(i=>i.type===type&&(i.lists||[]).includes(l.id)))).sort((a,b)=>a.name.localeCompare(b.name))}
+const byOrd=(a,b)=>((a.ord??1e15)-(b.ord??1e15))||String(a.name).localeCompare(String(b.name));
+function tabLists(type){return Object.values(S.lists).filter(l=>l.type===type||(!l.type&&items().some(i=>i.type===type&&(i.lists||[]).includes(l.id)))).sort(byOrd)}
 function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=norm(view.q);
   let all=items().filter(i=>i.type===type);const tl=tabLists(type);if(view.tl[type]&&!S.lists[view.tl[type]])view.tl[type]=null;const sel=view.tl[type];
-  const inList=id=>all.filter(i=>(i.lists||[]).includes(id)).length;
+  const tabAll=all;const inList=id=>tabAll.filter(i=>(i.lists||[]).includes(id)).length;
   if(sel)all=all.filter(i=>(i.lists||[]).includes(sel));
   const vkind=type==='theatre'?'theatre':type==='exhibition'?'museum':null;const vs=vkind?Object.values(S.venues).filter(v=>v.kind===vkind).sort((a,b)=>a.name.localeCompare(b.name)):[];
   const vsel=vkind&&view.venue[type];if(vsel)all=all.filter(i=>norm(i.venue)===norm(vsel));
@@ -519,15 +583,16 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   const blockOf=(a)=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i)).join('')}</div>`;
   const sec=s=>{let a=sortItems(all.filter(i=>i.status===s&&!relSet.has(i.id)),s,mode,ctx);if(!a.length)return '';const lim=!ro&&s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18&&mode!=='director';const shown=lim?a.slice(0,18):a;
     return `<section><h3>${esc(stLabel(type,s))} <small>${a.length}</small></h3>${groupsOf(s,shown).map(([g,x])=>(g?`<h4 class="sub">${esc(g)} <small>${x.length}</small></h4>`:'')+blockOf(x)).join('')}${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
-  const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Coming out <small>${releasing.length} · UK dates</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
-  const body=relSec+(st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st]).map(sec).join('');
+  const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Upcoming <small>${releasing.length} · UK dates</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
+  const order=st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st];const body=order.map(k=>(k==='want'?relSec:'')+sec(k)).join('')+(order.includes('want')?'':relSec);
   const venueRow=vkind&&vs.length?`<div class="chips sx" role="group" aria-label="Venues"><button class="chip" data-act="vsel" data-t="${type}" data-v="" aria-pressed="${!vsel}">All venues</button>${vs.map(v=>`<button class="chip" data-act="vsel" data-t="${type}" data-v="${esc(v.name)}" aria-pressed="${norm(vsel)===norm(v.name)}">${esc(v.name)}<span>${items().filter(i=>i.type===type&&norm(i.venue)===norm(v.name)).length}</span></button>`).join('')}</div>`:'';
   const venuePanel=vkind?venuesPanel(vkind,vs):'';
-  const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}</div>`;
+  const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}${tl.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:lists:${type}">Reorder</button>`:''}</div>`;
+  const listRowFinal=view.reorder==='chips:lists:'+type?`<div style="margin-bottom:16px">${reorderList(tl,'chips','lists')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:listRow;
   return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. Each status section is ordered separately.</p>`:''}
-  ${listRow}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
+  ${listRowFinal}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
   ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
-  ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
+  ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':type==='comic'?'League of Comic Geeks':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
   ${body||`<div class="empty">${q||vsel?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}${venuePanel}`}
 const fmtMonth=m=>{const [y,mo]=m.split('-');return new Date(+y,+mo-1,15).toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
 function venuesPanel(kind,vs){return `<details class="panel" style="margin-top:26px" ${view.vopen?'open':''} data-act="vopen"><summary style="cursor:pointer;font-weight:600;min-height:32px">Your ${kind==='theatre'?'theatres':'museums and galleries'} <small class="muted">${vs.length}</small></summary>
@@ -535,7 +600,7 @@ function venuesPanel(kind,vs){return `<details class="panel" style="margin-top:2
     <label class="f" style="flex-basis:100%">Link to their what's-on page<input type="url" data-vset="link" data-id="${esc(v.id)}" value="${esc(v.link||'')}" placeholder="https://"></label></div>`).join('')||'<div class="li muted small">None yet.</div>'}</div>
   <form class="form vadd" data-kind="${kind}"><input type="text" name="n" placeholder="Add a ${kind==='theatre'?'theatre':'museum or gallery'}" aria-label="Venue name" required><button class="btn">Add</button></form></details>`}
 
-function vLists(){const all_=Object.values(S.lists).sort((a,b)=>a.name.localeCompare(b.name));
+function vLists(){const all_=Object.values(S.lists).sort(byOrd);
   const groups=[['','Across everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>[n,all_.filter(l=>(l.type||'')===k)]).filter(g=>g[1].length);
   return `<div class="head"><h1>Lists</h1></div>
   <form class="form" id="newlist" style="margin-bottom:20px"><input type="text" name="n" placeholder="New list, e.g. Christmas watching" aria-label="New list name" required style="flex:3 1 220px"><select name="t" aria-label="List for">${[['','Everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>`<option value="${k}">For ${esc(n.toLowerCase())}</option>`).join('')}</select><button class="btn pri">Create list</button></form>
@@ -557,18 +622,18 @@ function friendsSorted(){return friendsAll().sort((a,b)=>(a.d==null)-(b.d==null)
 function friendsByNeed(){return friendsAll().sort((a,b)=>(b.due-a.due)||((b.d==null?1e9:b.d)-(a.d==null?1e9:a.d)))}
 function mergeDates(f,dates){f.log=[...new Set([...(f.log||[]),...dates.filter(Boolean)])].sort();if(f.log.length)f.last=f.log[f.log.length-1]}
 function friendRow(f){return `<div class="li friend"><span class="grow"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`Last seen ${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.due?' · <span class="over">due a catch-up</span>':''}</div></span><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button></div>`}
-function groupsSorted(){return Object.values(S.groups).sort((a,b)=>a.name.localeCompare(b.name))}
+function groupsSorted(){return Object.values(S.groups).sort(byOrd)}
 const members=gid=>Object.values(S.friends).filter(f=>(f.groups||[]).includes(gid));
 function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
   let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
   const gname=id=>S.groups[id]&&S.groups[id].name;
   return `<div class="head"><h1>${esc(g?g.name:'Friends')}</h1></div>
-  <div class="chips sx" role="group" aria-label="Groups"><button class="chip" data-act="gsel" data-id="" aria-pressed="${!g}">Everyone<span>${Object.keys(S.friends).length}</span></button>${gs.map(x=>`<button class="chip" data-act="gsel" data-id="${esc(x.id)}" aria-pressed="${g&&g.id===x.id}">${esc(x.name)}<span>${members(x.id).length}</span></button>`).join('')}${view.newgrp?`<form id="newgroup" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="Group name, e.g. Uni friends" aria-label="New group name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newgrp">+ New group</button>`}</div>
+  <div class="chips sx" role="group" aria-label="Groups"><button class="chip" data-act="gsel" data-id="" aria-pressed="${!g}">Everyone<span>${Object.keys(S.friends).length}</span></button>${gs.map(x=>`<button class="chip" data-act="gsel" data-id="${esc(x.id)}" aria-pressed="${g&&g.id===x.id}">${esc(x.name)}<span>${members(x.id).length}</span></button>`).join('')}${view.newgrp?`<form id="newgroup" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="Group name, e.g. Uni friends" aria-label="New group name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newgrp">+ New group</button>`}${gs.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:groups">Reorder</button>`:''}</div>${view.reorder==='chips:groups'?`<div style="margin-bottom:16px">${reorderList(gs,'chips','groups')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:''}
   ${g?`<div class="panel gpanel"><b>${g.last?`All together ${esc(ago(g.last))}`:'Not seen as a group yet'}</b><div class="small muted">${g.last?esc(fmtDate(g.last))+' · ':''}${members(g.id).length} people${(g.log||[]).length>1?' · previously '+(g.log||[]).slice(-6,-1).reverse().map(d=>esc(fmtDate(d))).join(', '):''}</div>
+    ${(()=>{const out=Object.values(S.friends).filter(f=>!(f.groups||[]).includes(g.id)).sort((a,b)=>a.name.localeCompare(b.name));return out.length?`<select data-gadd="${esc(g.id)}" aria-label="Add a friend to ${esc(g.name)}"><option value="">Add a friend to ${esc(g.name)}…</option>${out.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>`:''})()}
     <div class="grow2"><button class="btn sm pri" data-act="gsaw" data-id="${esc(g.id)}">Saw the group today</button><label class="f">or log another date<input type="date" data-gset="last" data-id="${esc(g.id)}" value="" max="${today()}"></label></div>
     <div class="gmeta"><button class="qa" data-act="grename" data-id="${esc(g.id)}">Rename group</button><button class="qa danger" data-act="gdel" data-id="${esc(g.id)}">Delete group</button></div></div>`:''}
   <form class="form" id="newfriend" style="margin-bottom:20px"><input type="text" name="n" placeholder="${g?'Add someone to '+esc(g.name):'Name'}" aria-label="Friend's name" required><input type="date" name="d" aria-label="Last seen (optional)" max="${today()}"><button class="btn pri">Add friend</button></form>
-  ${g&&Object.keys(S.friends).length>fs.length?`<p class="small muted" style="margin-top:-10px">To add existing friends to this group, tap their name under Everyone and tick the group.</p>`:''}
   ${fs.length?`<div class="list">${fs.map(f=>`<div class="li friend" style="flex-wrap:wrap"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="fexp" data-id="${esc(f.id)}"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.every?` · every ${Math.round(f.every/7)} weeks`:''}${f.due?' · <span class="over">due</span>':''}${!g&&(f.groups||[]).length?' · '+(f.groups||[]).map(gname).filter(Boolean).map(esc).join(', '):''}</div></button><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button>
   ${view.fexp===f.id?`<div style="flex-basis:100%;display:grid;gap:10px;padding:10px 0 4px">
     <div class="form"><label class="f">Last saw<input type="date" data-fset="last" data-id="${esc(f.id)}" value="${esc(f.last||'')}" max="${today()}"></label>
@@ -581,7 +646,7 @@ function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=grou
 function logGroup(gid,d){const g=S.groups[gid];if(!g||!d)return;g.log=[...new Set([...(g.log||[]),d])].sort();g.last=g.log[g.log.length-1];
   for(const f of members(gid)){f.log=[...new Set([...(f.log||[]),d])].sort();f.last=f.log[f.log.length-1];f.u=now()}put('groups',g);toast(`Logged ${g.name} (${members(gid).length} people)`)}
 
-function catsSorted(){return Object.values(S.tcats).sort((a,b)=>(a.ord??a.added??0)-(b.ord??b.added??0))}
+function catsSorted(){return Object.values(S.tcats).sort(byOrd)}
 function openTasks(){return Object.values(S.tasks).filter(t=>!t.done).sort((a,b)=>(a.due&&b.due?a.due.localeCompare(b.due):a.due?-1:b.due?1:0)||ordGet(a)-ordGet(b))}
 function taskRow(t,full){const od=t.due&&!t.done&&daysSince(t.due)>0;const c=t.cat&&S.tcats[t.cat];const subs=t.subs||[],sd=subs.filter(x=>x.done).length;
   const metaBits=[t.due?(od?'Overdue · ':'Due ')+esc(fmtDate(t.due)):'',subs.length?`${sd} of ${subs.length} done`:'',t.notes?'Has notes':'',!full&&c?esc(c.name):''].filter(Boolean);
@@ -602,7 +667,7 @@ function vAdmin(){if(view.tcat&&!S.tcats[view.tcat])view.tcat=null;const cats=ca
   else{const groups=[...cats.map(x=>[x,open.filter(t=>t.cat===x.id)]),[null,open.filter(t=>!t.cat||!S.tcats[t.cat])]].filter(g=>g[1].length);
     body=groups.length?groups.map(([x,ts])=>`<section><h3>${x?`<a href="#admin" data-act="tcsel" data-id="${esc(x.id)}" style="color:inherit;text-decoration:none">${esc(x.name)}</a>`:'No category'} <small>${ts.length}</small></h3>${block(ts)}</section>`).join(''):'<div class="empty">All clear.</div>'}
   return `<div class="head"><h1>${esc(c?c.name:'Admin')}</h1><span class="tools">${open.length>1?reorderBtn(roKey):''}${c?`<button class="btn sm" data-act="tcren" data-id="${esc(c.id)}">Rename</button><button class="btn sm danger" data-act="tcdel" data-id="${esc(c.id)}">Delete</button>`:''}</span></div>
-  <div class="chips sx" role="group" aria-label="Categories"><button class="chip" data-act="tcsel" data-id="" aria-pressed="${!c}">All<span>${all.filter(t=>!t.done).length}</span></button>${cats.map(x=>`<button class="chip" data-act="tcsel" data-id="${esc(x.id)}" aria-pressed="${!!c&&c.id===x.id}">${esc(x.name)}<span>${all.filter(t=>!t.done&&t.cat===x.id).length}</span></button>`).join('')}${view.newtcat?`<form id="newtcat" class="form" style="flex:1 1 240px;gap:6px"><input type="text" name="n" placeholder="Category, e.g. Little" aria-label="New category name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtcat">+ New category</button>`}</div>
+  <div class="chips sx" role="group" aria-label="Categories"><button class="chip" data-act="tcsel" data-id="" aria-pressed="${!c}">All<span>${all.filter(t=>!t.done).length}</span></button>${cats.map(x=>`<button class="chip" data-act="tcsel" data-id="${esc(x.id)}" aria-pressed="${!!c&&c.id===x.id}">${esc(x.name)}<span>${all.filter(t=>!t.done&&t.cat===x.id).length}</span></button>`).join('')}${view.newtcat?`<form id="newtcat" class="form" style="flex:1 1 240px;gap:6px"><input type="text" name="n" placeholder="Category, e.g. Little" aria-label="New category name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtcat">+ New category</button>`}${cats.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:tcats">Reorder</button>`:''}</div>${view.reorder==='chips:tcats'?`<div style="margin-bottom:16px">${reorderList(cats,'chips','tcats')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:''}
   <form class="form" id="newtask" style="margin-bottom:20px"><input type="text" name="n" placeholder="${c?'Add to '+esc(c.name):'Renew passport, book dentist…'}" aria-label="New task" required style="flex:3 1 220px">${c?'':`<select name="c" aria-label="Category" style="flex:1 1 140px"><option value="">No category</option>${cats.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>`}<input type="date" name="d" aria-label="Due date (optional)" style="flex:1 1 140px"><button class="btn pri">Add</button></form>
   ${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows.</p>`:''}${body}
   ${done.length?`<section style="margin-top:26px"><h3>Done <small>${done.length} · <button class="qa" data-act="tclear">Clear done</button></small></h3><div class="list">${done.slice(0,30).map(t=>taskRow(t,true)).join('')}</div></section>`:''}`}
@@ -612,10 +677,20 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <section class="panel"><h3>Sync between devices</h3><p class="muted small">Your data is always saved on this device first, so the app works offline. With a GitHub token it also syncs to a private gist, and changes made offline are pushed when you reconnect.</p>
   ${cfg.gist?`<p>Syncing. Last sync: <b>${esc(last)}</b>${syncErr?`<br><span class="over">${esc(syncErr)}</span>`:''}</p><div class="form"><button class="btn" data-act="syncnow">Sync now</button><button class="btn danger" data-act="unlink">Stop syncing on this device</button></div>`
   :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}</section>
+  <section class="panel"><h3>Comics</h3><p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
+  <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
+  <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
   <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
   <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
+  <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">How Goodreads and Letterboxd fit in</summary><div class="small" style="display:grid;gap:8px;padding-top:8px">
+    <p style="margin:0">Life Log can <b>read</b> from both but can't change anything on them, because neither site lets other apps write to your account. So treat them as the place you <b>log</b>, and Life Log as the place you <b>plan</b>.</p>
+    <p style="margin:0"><b>Books.</b> Keep shelving and updating progress on Goodreads as usual. About every 3 hours Life Log picks up: books newly on Currently reading (moved from To read to Reading), books newly on Read (marked as read), the cover of your edition, and your page number when Goodreads shows it publicly. If you set a book to On hold or Dropped here, Goodreads won't undo it.</p>
+    <p style="margin:0"><b>Films.</b> Log films in Letterboxd as usual. New diary entries mark the film as watched here, with the date and your rating. Your watchlist isn't public to other apps, so plan what to watch in Life Log.</p>
+    <p style="margin:0"><b>Planning here first?</b> When you mark a book read or a film watched in Life Log, a button appears to open it on Goodreads or Letterboxd so you can log it there in one tap.</p>
+    <p style="margin:0"><b>New things on Goodreads or Letterboxd</b> that aren't on your shelves show up as suggestions at the top of Books and Films.</p></div></details>
   <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p></section>
+  <section class="panel"><h3>Install it</h3><div class="small" style="display:grid;gap:6px"><p style="margin:0"><b>iPhone:</b> in Safari, tap Share → Add to Home Screen.</p><p style="margin:0"><b>Mac:</b> in Safari (macOS Sonoma or later), choose File → Add to Dock. It gets its own window and icon, and works offline. In Chrome, use the install icon in the address bar.</p><p style="margin:0">Each installed copy needs your GitHub token once, in the sync box above.</p></div></section>
   <section class="panel"><h3>Import your Notes list</h3><p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
   <form id="impnote" style="display:grid;gap:8px"><textarea name="x" placeholder="Paste your note here" aria-label="Your note" style="min-height:160px"></textarea><div><button class="btn pri">Review import</button></div></form></section>
   <section class="panel"><h3>Backup</h3><p class="muted small">${items().length} items, ${Object.keys(S.friends).length} friends, ${Object.keys(S.tasks).length} tasks.</p><div class="form"><button class="btn" data-act="export">Download backup</button><label class="btn" style="text-align:center">Restore from file<input type="file" accept="application/json" id="restore" hidden></label></div></section>
@@ -633,9 +708,19 @@ function openSheet(s){view.sheet=s;renderSheet();$('#scrim').classList.add('on')
 function closeSheet(){view.sheet=null;$('#scrim').classList.remove('on');document.body.style.overflow='';$('#sheet').innerHTML='';renderAll()}
 function renderSheet(){const s=view.sheet,el=$('#sheet');const top=el.scrollTop;
   if(s.kind==='item'){const it=S.items[s.id];if(!it){closeSheet();return}el.innerHTML=itemSheet(it)}
+  else if(s.kind==='covers'){el.innerHTML=coverSheet()}
   else if(s.kind==='add'){if(el.dataset.kind==='add'&&el.querySelector('#aq')){paintResults();return}el.innerHTML=addSheet()}
   el.dataset.kind=s.kind;el.scrollTop=top;
   if(s.kind==='add'){const q=$('#aq');if(q&&!s.focused){q.focus();s.focused=1}}}
+function comicBlock(it){const t=today();
+  if(it.iss&&it.iss.length){const i=issInfo(it);const nx=nextIssueOut(it);const grp=50;const chunks=[];for(let n=0;n<it.iss.length;n+=grp)chunks.push(it.iss.slice(n,n+grp));const openIdx=i.next?Math.floor(it.iss.indexOf(i.next)/grp):chunks.length-1;
+    return `<div class="blk"><h3>Issues</h3><p class="muted small">${i.readN} of ${i.out} released issues read${i.next?` · next is #${esc(i.next[1])}`:''}${nx?` · #${esc(nx.num)} out ${esc(fmtD(nx.date))}`:''}</p><div class="progress"><i style="width:${i.out?Math.round(i.readN/i.out*100):0}%"></i></div><br>
+      ${i.next?`<p><button class="btn pri" data-act="nexti" data-id="${esc(it.id)}">Mark #${esc(i.next[1])} read</button></p>`:''}
+      ${chunks.map((c,n)=>{const rc=c.filter(e=>(it.seenI||{})[e[0]]).length;return `<details class="season" ${n===openIdx?'open':''}><summary><span class="grow">#${esc(c[0][1])}–#${esc(c[c.length-1][1])}</span><span class="small muted">${rc}/${c.length}</span></summary>
+        ${c.map(e=>{const on=!!(it.seenI||{})[e[0]];return `<div class="ep ${e[3]&&e[3]>t?'future':''}"><button class="check" role="checkbox" aria-checked="${on}" aria-label="Read #${esc(e[1])}" data-act="iss" data-id="${esc(it.id)}" data-ep="${e[0]}"></button><span class="n">#${esc(e[1])}</span><span class="grow">${esc(e[2])}</span><span class="d">${esc(fmtD(e[3]))}</span>${on?'':`<button class="up" data-act="issupto" data-id="${esc(it.id)}" data-ep="${e[0]}">to here</button>`}</div>`}).join('')}</details>`}).join('')}
+      <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
+  return `<div class="blk"><h3>Issues</h3><p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
+    ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
 function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress(it);
   const lists=Object.values(S.lists).filter(l=>!l.type||l.type===it.type).sort((a,b)=>(!!a.type-!!b.type)||a.name.localeCompare(b.name));
   let extra='';
@@ -648,11 +733,12 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
         ${eps.map(e=>{const on=!!(it.seen||{})[e[0]];return `<div class="ep ${e[4]&&e[4]>t?'future':''}"><button class="check" role="checkbox" aria-checked="${on}" aria-label="Watched ${epCode(e)}" data-act="ep" data-id="${esc(it.id)}" data-ep="${e[0]}"></button><span class="n">E${e[2]}</span><span class="grow">${esc(e[3])}</span><span class="d">${esc(fmtDate(e[4]))}</span>${on?'':`<button class="up" data-act="upto" data-id="${esc(it.id)}" data-ep="${e[0]}">to here</button>`}</div>`}).join('')}</details>`}).join('')}
       <p><button class="btn sm" data-act="refeps" data-id="${esc(it.id)}">Refresh episode list</button> <span class="small muted">${it.epsAt?'updated '+esc(ago(new Date(it.epsAt).toISOString().slice(0,10))):''}</span></p></div>`}
     else extra=`<div class="blk"><p class="muted">${it.ext&&it.ext.tvmaze?'Episode list not loaded yet.':'Link this show to TVmaze to track episodes.'}</p>${it.ext&&it.ext.tvmaze?`<button class="btn" data-act="refeps" data-id="${esc(it.id)}">Load episodes</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on TVmaze</button>`}</div>`}
-  if(it.type==='book'||it.type==='comic'){extra=`<div class="blk"><h3>Progress</h3><div class="form"><label class="f">Page<input type="number" inputmode="numeric" min="0" data-set="page" value="${esc(it.page||'')}"></label><label class="f">of<input type="number" inputmode="numeric" min="0" data-set="pages" value="${esc(it.pages||'')}"></label></div>${p!=null?`<br><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div><p class="small muted">${Math.round(p*100)}%${it.pdate?' · updated '+esc(fmtDate(it.pdate)):''}</p>`:''}</div>`}
+  if(it.type==='comic'){extra=comicBlock(it)}
+  if(it.type==='book'){extra=`<div class="blk"><h3>Progress</h3><div class="form"><label class="f">Page<input type="number" inputmode="numeric" min="0" data-set="page" value="${esc(it.page||'')}"></label><label class="f">of<input type="number" inputmode="numeric" min="0" data-set="pages" value="${esc(it.pages||'')}"></label></div>${p!=null?`<br><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div><p class="small muted">${Math.round(p*100)}%${it.pdate?' · updated '+esc(fmtDate(it.pdate)):''}</p>`:''}</div>`}
   return `<div class="sh-top"><span class="small muted">${esc(T.name)}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   <div class="hero"><div>${poster(it)}</div><div><h2>${esc(it.title)}</h2><p class="muted" style="margin:6px 0 10px">${esc(it.sub||'')}</p>
   <div class="links">${L.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join('')}</div>
-  <div class="stars" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${(it.rating||0)>=n?'on':''}" data-act="rate" data-id="${esc(it.id)}" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div></div></div>
+  <div class="stars" role="group" aria-label="Your rating">${[1,2,3,4,5].map(n=>{const r=it.rating||0,f=r>=n?100:r>=n-.5?50:0;return `<span class="star" style="--f:${f}%">★<button data-act="rate" data-id="${esc(it.id)}" data-n="${n-.5}" aria-label="${n-.5} stars"></button><button data-act="rate" data-id="${esc(it.id)}" data-n="${n}" aria-label="${n} stars"></button></span>`}).join('')}<span class="small muted rnum">${it.rating?fmtRating(it.rating):'Tap the left half of a star for a half'}</span></div></div></div>
   <div class="seg" role="group" aria-label="Status">${stKeys(it.type).map(s=>`<button data-act="status" data-s="${s}" data-id="${esc(it.id)}" aria-pressed="${it.status===s}">${esc(stLabel(it.type,s))}</button>`).join('')}</div>
   ${it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length?`<p><button class="btn sm" data-act="allseen" data-id="${esc(it.id)}">Mark whole show watched</button></p>`:''}
   ${extra}
@@ -662,18 +748,32 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
   <div class="form"><label class="f">Title<input type="text" data-set="title" value="${esc(it.title)}"></label><label class="f">Subtitle<input type="text" data-set="sub" value="${esc(it.sub||'')}"></label></div>
   <label class="f">Cover image URL<input type="url" data-set="img" value="${esc(it.img||'')}" placeholder="https://"></label></div>
-  <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
+  <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn" data-act="covers" data-id="${esc(it.id)}">Choose another cover</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
 const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 function itemFields(it){const f=[];
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
+  if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`);
   if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`);
   if(it.type==='theatre')f.push(dateField('Date, or run starts','date',it.date),dateField('Run ends','end',it.end));
-  if(it.type==='exhibition')f.push(dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
+  if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
   if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
     f.push(`<label class="f">Plan to read in<select data-set="plan"><option value="">No plan (later)</option>${opts.map(v=>`<option value="${v}" ${it.plan===v?'selected':''}>${esc(fmtMonth(v))}</option>`).join('')}</select></label>`)}
   return f.join('')}
+function coverSheet(){const s=view.sheet,it=S.items[s.id];if(!it)return '';
+  return `<div class="sh-top"><button class="btn sm" data-act="open" data-id="${esc(it.id)}">← Back</button><span class="small muted">Covers for ${esc(it.title)}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
+  ${s.loading?'<p class="muted">Finding covers…</p>':s.err?`<p class="muted">${esc(s.err)}</p>`:!s.list.length?'<p class="muted">No other covers found. You can paste an image link in the cover field instead.</p>':`<div class="grid">${s.list.map((u,n)=>`<button class="card" data-act="pickcover" data-n="${n}" aria-label="Use cover ${n+1}"><span class="poster" style="--t:var(--${it.type})"><img src="${esc(u.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"></span><span class="s">${esc(u.src)}</span></button>`).join('')}</div>`}`}
+async function loadCovers(it){const s=view.sheet;const seen=new Set(),list=[];const add=(img,src)=>{if(img&&safeUrl(img)&&!seen.has(img)&&img!==it.img){seen.add(img);list.push({img,src})}};
+  const q=it.title+(it.type==='book'&&it.sub?' '+String(it.sub).split(' · ')[0]:'');
+  try{
+    if(it.type==='book'||it.type==='comic'){const [g,o]=await Promise.all([googleBooks(q,20).catch(()=>[]),getJSON(`https://openlibrary.org/search.json?q=${enc(it.title)}&limit=15&fields=cover_i,title`).catch(()=>({docs:[]}))]);
+      for(const x of g)add(x.img,'Google Books');for(const d of o.docs||[])if(d.cover_i)add(`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`,'Open Library');
+      const gr=feeds&&feeds.goodreads?[...(feeds.goodreads.reading||[]),...(feeds.goodreads.toread||[]),...(feeds.goodreads.read||[])].find(b=>norm(b.title)===norm(it.title)):null;if(gr&&gr.img)add(gr.img,'Goodreads')}
+    if(it.type==='comic'&&cfg.cv){for(const x of await cvSearch(it.title).catch(()=>[]))add(x.img,'Comic Vine')}
+    if(['film','tv','game','theatre','exhibition'].includes(it.type)){for(const x of await search(it.type,it.title))add(x.img,it.type==='tv'?'TVmaze':cfg.tmdb&&it.type==='film'?'TMDB':'Wikipedia')}
+  }catch(e){s.err=navigator.onLine?'Could not load covers just now.':"You're offline."}
+  if(view.sheet===s){s.list=list;s.loading=false;renderSheet()}}
 function addSheet(){const s=view.sheet;
   return `<div class="sh-top"><span class="small muted">${s.attach?'Find details':'Add'}${s.list&&S.lists[s.list]?' to '+esc(S.lists[s.list].name):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
@@ -823,13 +923,13 @@ function commitImport(){const d=view.imp.data;view.imp.stop=true;const created=[
     const n=(perType[e.type]=(perType[e.type]||0)+1);
     const it={id:uid(),type:e.type,title,sub:r?r.sub||'':'',img:r?r.img||'':'',status:e.status,lists:e.lists.map(l=>listId(e.type,l)),ext:r?{...r.ext}:{},added:t0+n,u:t0};
     for(const k of ['plan','rel','date','end','opens','venue','dir','notes'])if(e[k])it[k]=e[k];
-    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year}
+    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year;if(r.first)it.first=r.first}
     if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
     it.ord=n*10-1e6;S.items[it.id]=it;created.push(it)}
   persist();applyFeeds();view.imp=null;location.hash='home';
   toast(`Imported ${created.length} things, ${d.tasks.length} tasks and ${d.friends.length} friends${skippedExisting?` (${skippedExisting} already here)`:''}`);
   /* fetch episode lists, directors and UK dates in the background */
-  const q=created.filter(it=>(it.type==='tv'&&it.ext.tvmaze)||(it.ext.wd&&['film','book','comic','game'].includes(it.type))||(it.type==='film'&&cfg.tmdb&&it.ext.tmdb));
+  const q=created.filter(it=>(it.type==='comic'&&cfg.cv)||(it.type==='tv'&&it.ext.tvmaze)||(it.ext.wd&&['film','book','comic','game'].includes(it.type))||(it.type==='film'&&cfg.tmdb&&it.ext.tmdb));
   const w=async()=>{while(q.length){if(!navigator.onLine)return;const it=q.shift();if(!S.items[it.id])continue;await enrich(S.items[it.id],true);await new Promise(r=>setTimeout(r,it.type==='tv'?600:250))}};w();w()}
 
 /* ---------- events ---------- */
@@ -837,9 +937,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   if(b.tagName==='BUTTON'&&b.closest('summary'))e.preventDefault();
   switch(a){
   case'open':openSheet({kind:'item',id});break;
+  case'covers':openSheet({kind:'covers',id,list:[],loading:true});loadCovers(it);break;
+  case'pickcover':{const s=view.sheet,t=S.items[s.id],u=s.list[+b.dataset.n];if(t&&u){t.img=u.img;t.imgSrc='you';put('items',t);openSheet({kind:'item',id:t.id});toast('Cover updated')}break}
   case'close':closeSheet();break;
   case'next':markNext(it);break;
-  case'status':setStatus(it,b.dataset.s);break;
+  case'nexti':markNextIssue(it);break;
+  case'iss':{it.seenI={...(it.seenI||{})};const k=b.dataset.ep;if(it.seenI[k])delete it.seenI[k];else it.seenI[k]=1;if(it.status==='want')it.status='doing';put('items',it);break}
+  case'issupto':{const idx=it.iss.findIndex(x=>String(x[0])===b.dataset.ep);it.seenI={...(it.seenI||{})};for(const x of it.iss.slice(0,idx+1))it.seenI[x[0]]=1;if(it.status==='want')it.status='doing';put('items',it);break}
+  case'refiss':b.disabled=true;b.textContent='Loading…';loadIssues(it).then(()=>put('items',it)).catch(err=>{toast(err.message==='offline'?"You're offline":'Could not load issues: '+err.message);renderAll()});break;
+  case'cvtest':{const m=$('#cvmsg');m.textContent='Testing…';cvSearch('Saga').then(r=>{m.textContent=r.length?`Working: found ${r.length} series for "Saga".`:'Connected, but no results came back.'}).catch(err=>{m.textContent='Not working: '+err.message+'. Check the key, and that it has been activated (new keys can take a few minutes).'});break}
+  case'status':{const was=it.status;setStatus(it,b.dataset.s);if(b.dataset.s==='done'&&was!=='done'){const L=links(it);const pick=it.type==='film'?L.find(l=>l[0]==='Letterboxd'):(it.type==='book'||it.type==='comic')?L.find(l=>l[0]==='Goodreads'||l[0]==='League of Comic Geeks'):null;
+      if(pick&&!(it.type==='film'&&it.lbSeen)&&!(it.type==='book'&&it.grShelf==='read'))toastLink((it.type==='film'?'Watched':'Finished')+': '+it.title,'Log on '+pick[0],pick[1])}break}
   case'rate':it.rating=it.rating==+b.dataset.n?0:+b.dataset.n;put('items',it);break;
   case'st':view.st[b.dataset.t]=b.dataset.s;renderAll();break;
   case'tlsel':view.reorder=null;view.tl[b.dataset.t]=b.dataset.l||null;view.newtl=null;renderAll();break;
@@ -857,7 +965,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'atype':view.sheet.type=b.dataset.t;view.sheet.results=null;$('#sheet').innerHTML=addSheet();if(view.sheet.q)runSearch();break;
   case'astatus':view.sheet.status=b.dataset.s;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));break;
   case'pick':{const s=view.sheet,r=s.results[+b.dataset.i];
-    if(s.attach){const t=S.items[s.attach];t.title=r.title;t.sub=r.sub||t.sub;t.img=r.img||t.img;t.ext={...(t.ext||{}),...r.ext};if(r.pages&&!t.pages)t.pages=r.pages;if(r.year)t.year=r.year;put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
+    if(s.attach){const t=S.items[s.attach];t.title=r.title;t.sub=r.sub||t.sub;t.img=r.img||t.img;t.ext={...(t.ext||{}),...r.ext};if(r.pages&&!t.pages)t.pages=r.pages;if(r.first)t.first=r.first;t.imgSrc='';if(r.year)t.year=r.year;put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
     else{const n=newItem(s.type,r,s.status||'want',s.list);toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
   case'manual':{const s=view.sheet;const n=newItem(s.type,{title:s.q},s.status||'want',s.list);toast('Added '+n.title);closeSheet();break}
   case'sadd':case'saddall':{const t=b.dataset.t;const sg=suggestions(t).filter(x=>a==='saddall'||x.key===b.dataset.k);for(const x of sg)newItem(t,x.r,x.status);toast(sg.length>1?`Added ${sg.length}`:'Added');applyFeeds();renderAll();break}
@@ -889,7 +997,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'icommit':commitImport();break;
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
   case'vdel':removeRec('venues',id);break;
-  case'reorder':view.reorder=b.dataset.ctx||null;renderAll();break;
+  case'reorder':{const ctx=b.dataset.ctx||null;if(ctx&&ctx.startsWith('chips:')){const [,coll,type]=ctx.split(':');const recs=coll==='lists'?tabLists(type):coll==='groups'?groupsSorted():catsSorted();
+      if(recs.some(r=>r.ord==null)){recs.forEach((r,n)=>{r.ord=n*1000;r.u=now()});persist()}}view.reorder=ctx;renderAll();break}
   case'mv':{const row=b.closest('.ro'),box=row.parentNode,sib=b.dataset.d==='-1'?row.previousElementSibling:row.nextElementSibling;if(!sib)break;
     b.dataset.d==='-1'?box.insertBefore(row,sib):box.insertBefore(sib,row);applyOrder(box.dataset.coll,box.dataset.ctx,[...box.children].map(x=>x.dataset.id),row.dataset.id);break}
   case'tclear':for(const t of Object.values(S.tasks))if(t.done){delete S.tasks[t.id];S.del[t.id]=now()}persist();renderAll();break;
@@ -912,8 +1021,9 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;put('items',it);return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
-    it[t.dataset.set]=v;if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
+    it[t.dataset.set]=v;if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
   if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
+  if(t.dataset.gadd&&t.value){const f=S.friends[t.value],g=S.groups[t.dataset.gadd];if(f&&g){f.groups=[...new Set([...(f.groups||[]),g.id])];mergeDates(f,g.log||[g.last]);put('friends',f);toast(`Added ${f.name} to ${g.name}`)}return}
   if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
   if(t.dataset.tset){const k=S.tasks[t.dataset.id];if(!k)return;const v=t.value;if(t.dataset.tset==='text'&&!v.trim())return;if((k[t.dataset.tset]||'')===v)return;k[t.dataset.tset]=v;put('tasks',k);return}
   if(t.dataset.fset){const f=S.friends[t.dataset.id];let v=t.value;if(t.dataset.fset==='last'&&v===(f.last||''))return;if(t.dataset.fset==='every')v=+v;f[t.dataset.fset]=v;if(t.dataset.fset==='last'&&v)f.log=[...new Set([...(f.log||[]),v])].sort();put('friends',f)}
@@ -923,11 +1033,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.classList.contains('vadd')){const n=String(d.get('n')).trim();if(n&&!Object.values(S.venues).some(v=>norm(v.name)===norm(n)&&v.kind===f.dataset.kind)){view.vopen=true;put('venues',{id:uid(),name:n,kind:f.dataset.kind,link:''})}return}
   if(f.id==='af'){runSearch();return}
   if(f.id==='newlist'){const n=String(d.get('n')).trim(),t=String(d.get('t')||'');if(n){const id=uid();put('lists',{id,name:n,type:TYPES[t]?t:''});location.hash='list-'+id}return}
-  if(f.id==='newtl'){const n=String(d.get('n')).trim(),t=view.newtl;if(n&&t){const id=uid();view.newtl=null;view.tl[t]=id;put('lists',{id,name:n,type:t})}return}
+  if(f.id==='newtl'){const n=String(d.get('n')).trim(),t=view.newtl;if(n&&t){const id=uid();view.newtl=null;view.tl[t]=id;const mx=Math.max(0,...tabLists(t).map(l=>l.ord??0));put('lists',{id,name:n,type:t,ord:mx+1000})}return}
   if(f.id==='newfriend'){const n=String(d.get('n')).trim(),dt=d.get('d');if(n){const g=view.grp&&S.groups[view.grp];const fr={id:uid(),name:n,last:'',log:[],every:0,groups:g?[g.id]:[]};mergeDates(fr,[dt,...(g?(g.log||[g.last]):[])]);put('friends',fr)}return}
-  if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:now()})}return}
-  if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;put('groups',{id,name:n,last:'',log:[]})}return}
+  if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:Math.max(0,...Object.values(S.tcats).map(c=>c.ord??0))+1000})}return}
+  if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;const mx=Math.max(0,...Object.values(S.groups).map(g=>g.ord??0));put('groups',{id,name:n,last:'',log:[],ord:mx+1000})}return}
   if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){const cat=view.tcat&&S.tcats[view.tcat]?view.tcat:String(d.get('c')||'');put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now(),cat,ord:topOrd(Object.values(S.tasks).filter(t=>t.cat===cat))});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
+  if(f.id==='cvkey'){cfg.cv=String(d.get('k')).trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
   if(f.id==='connect'){const m=$('#cmsg');m.textContent='Connecting…';try{m.textContent=await connect(String(d.get('t')));renderAll()}catch(err){delete cfg.token;saveCfg();m.textContent='Could not connect: '+err.message}return}
   if(f.id==='impnote'){const x=String(d.get('x')||'');if(!x.trim())return;const data=parseNote(x);if(!data.media.length&&!data.tasks.length&&!data.friends.length&&!data.groups.length){toast("Couldn't find any headings or items in that");return}
@@ -949,15 +1060,17 @@ document.addEventListener('pointerup',endDrag);document.addEventListener('pointe
 document.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date')return;
   if(t.dataset.fset==='last'){const f=S.friends[t.dataset.id];if(f&&t.value&&t.value!==(f.last||''))t.dispatchEvent(new Event('change',{bubbles:true}))}
   else if(t.dataset.gset&&t.value)t.dispatchEvent(new Event('change',{bubbles:true}))});
+function toastLink(msg,label,url){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span><a href="${esc(url)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${esc(label)} ↗</a></div>`;toastT=setTimeout(()=>box.innerHTML='',7000)}
 let toastT;function toast(msg,undo,open){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span>${undo?'<button id="tu">Undo</button>':''}${open?'<button id="to">Open</button>':''}</div>`;
   if(undo)$('#tu').onclick=()=>{box.innerHTML='';undo()};if(open)$('#to').onclick=()=>{box.innerHTML='';open()};toastT=setTimeout(()=>box.innerHTML='',undo?6000:3000)}
 addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(TYPES[r])view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
 
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-applyFeeds();renderAll();loadFeeds();sync();
+applyFeeds();applyLocg();renderAll();loadFeeds();sync();
 /* refresh episode lists for shows in progress, at most every 2 days */
-setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}renderAll()},4000);
+setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
+  if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__shelf={get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
 }
