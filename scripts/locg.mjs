@@ -10,7 +10,31 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'app', 'data', 'locg.json');
-const user = (process.env.LOCG_USER || '').trim().replace(/^https?:\/\/(www\.)?leagueofcomicgeeks\.com\/profile\//, '').split('/')[0];
+const user = (process.env.LOCG_USER || '').trim().replace(/^https?:\/\/(www\.)?leagueofcomicgeeks\.com\/profile\//, '').split(/[/?#]/)[0].replace(/^@/, '');
+const BASE = 'https://leagueofcomicgeeks.com';
+
+/* Find the numeric account id. LOCG_USER can be the id itself; otherwise read it from the profile
+   pages, and explain clearly what went wrong if it can't be found. */
+async function findUserId(cg, name) {
+  if (/^\d+$/.test(name)) return { id: Number(name), url: `${BASE}/profile/${name}` };
+  try { const u = await cg.fetchUser(name); if (u && u.id) return u; } catch (e) { /* fall through to our own check */ }
+  let Impit;
+  try { ({ Impit } = await import('impit')); } catch { throw new Error(`User '${name}' not found`); }
+  const http = new Impit({ browser: 'chrome' });
+  const tried = [];
+  for (const path of [`/profile/${name.toLowerCase()}`, `/profile/${name.toLowerCase()}/pull-list`, `/profile/${name}`]) {
+    const res = await http.fetch(BASE + path).catch(e => ({ status: 0, text: async () => String(e.message) }));
+    const html = await res.text();
+    const title = ((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '').trim();
+    tried.push(`${path} → ${res.status}${title ? ` "${title.slice(0, 60)}"` : ''}`);
+    if (/just a moment|attention required|cf-chl|challenge-platform/i.test(html))
+      throw new Error('League of Comic Geeks showed a bot check to the GitHub server (Cloudflare), so the pull list can\'t be read this way right now');
+    const m = html.match(/data-user="(\d+)"/) || html.match(/avatars\/(?:large|medium|small)-(\d+)\./) || html.match(/[?&]user_id=(\d+)/) || html.match(/"user_id"\s*:\s*"?(\d+)/);
+    if (m) return { id: Number(m[1]), url: BASE + `/profile/${name.toLowerCase()}` };
+    if (res.status === 404) continue;
+  }
+  throw new Error(`Couldn't find the League of Comic Geeks account '${name}'. Check it matches the part after /profile/ in your profile link, and that your profile is public. (Tried: ${tried.join('; ')})`);
+}
 
 async function previous() {
   try { return JSON.parse(await readFile(OUT, 'utf8')); } catch {}
@@ -46,7 +70,7 @@ async function main() {
   } else {
     try {
       const cg = await import('comicgeeks');
-      const me = await cg.fetchUser(user);
+      const me = await findUserId(cg, user);
       const pulls = [];
       const now = new Date();
       // last week to four weeks ahead
