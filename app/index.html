@@ -139,6 +139,48 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
 .friend .name{font-weight:600}
 .badge{font-size:12px;border-radius:99px;padding:2px 8px;background:var(--accbg);color:var(--acc);white-space:nowrap}
 .badge.w{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-transform:none}h4.sub small{font-weight:400}
+.dfield{display:flex;gap:6px}.dfield input[type=text]{flex:1}.dfield .dpick{flex:0 0 54px;width:54px;padding:6px;color:transparent}
+.dfield .dpick::-webkit-datetime-edit{display:none}
+.ibar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:10px;justify-content:flex-end;padding:12px max(4vw,16px) calc(12px + var(--safe-b));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+.irow.iflag{box-shadow:inset 3px 0 0 #c98a12}
+/* group panel */
+.gpanel{margin-bottom:18px;display:grid;gap:10px}.gpanel .grow2{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.gpanel .grow2 .btn{min-height:44px}.gpanel .grow2 .f{flex:1 1 150px}.gmeta{display:flex;gap:8px}.qa.danger{color:var(--warn)}
+/* reorder mode */
+.rol{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.ro{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 10px;border-top:1px solid var(--line);min-height:58px;background:var(--card)}
+.ro:first-child{border-top:0}
+.ro .th{width:34px;flex:none}.ro .th .poster{border-radius:4px}.ro .th .ph{font-size:9px;padding:3px}
+.ro .grow{flex:1;font-size:15px;line-height:1.3}
+.ro .mv{border:1px solid var(--line);background:none;border-radius:8px;width:36px;height:36px;flex:none;font-size:15px}
+.ro .mv:disabled{opacity:.3}
+.grip{touch-action:none;cursor:grab;width:44px;height:44px;display:grid;place-items:center;font-size:22px;color:var(--mute);user-select:none;-webkit-user-select:none;flex:none}
+.ro.dragging{position:relative;z-index:5;box-shadow:0 10px 28px -8px rgba(0,0,0,.45);outline:2px solid var(--acc)}
+.tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+/* touch and iPhone */
+html{-webkit-tap-highlight-color:transparent}
+body{touch-action:manipulation}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+@media(max-width:600px){
+  .top{padding:6px 16px 2px}.brand{font-size:25px}
+  nav{padding:2px 12px 8px}nav a{padding:7px 11px;font-size:15px}
+  main{padding:16px 16px}
+  h1{font-size:34px}
+  .head{gap:8px;margin-bottom:12px}.head.hs h1{flex-basis:100%}.head.hs .search{flex:1 1 100%}.head.hs .tools{flex:1 1 100%}.head.hs .sortsel{flex:1 1 auto;max-width:none}.head h1{flex:1 1 auto}
+  .head .search{max-width:none;flex:1 1 0;min-width:0}
+  .head .tools{flex:0 0 auto}.sortsel{max-width:46vw}
+  .chips.sx{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips.sx::-webkit-scrollbar{display:none}
+  .chips.sx>*{flex:none}.chips.sx form{flex:0 0 250px!important}
+  .grid{gap:16px 10px}
+  .fab{right:16px;bottom:calc(14px + var(--safe-b));padding:12px 20px;min-height:50px}
+  .sheet{height:calc(100dvh - max(env(safe-area-inset-top),20px) - 10px);padding:12px 16px calc(30px + var(--safe-b))}
+  .li{padding:10px 12px}
+  .form>*{flex-basis:130px}
+  .toast{bottom:calc(78px + var(--safe-b))}
+}
+
 </style>
 </head>
 <body>
@@ -156,19 +198,22 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
 <script>
 {
 /* ---------- constants ---------- */
+/* statuses per tab, in the order you'd move through them */
 const TYPES={
-  tv:{name:'TV',one:'show',st:['Want to watch','Watching','Watched','Dropped']},
-  film:{name:'Films',one:'film',st:['Want to watch','Watching','Watched','Dropped']},
-  book:{name:'Books',one:'book',st:['To read','Reading','Read','Dropped']},
-  comic:{name:'Comics',one:'comic',st:['To read','Reading','Read','Dropped']},
-  game:{name:'Games',one:'game',st:['To play','Playing','Played','Dropped']},
-  theatre:{name:'Theatre',one:'show',st:['Want to see','Booked','Seen','Missed']},
-  exhibition:{name:'Exhibitions',one:'exhibition',st:['Want to see','Booked','Seen','Missed']}
+  tv:{name:'TV',one:'show',sts:[['want','Want to watch'],['doing','Watching'],['hold','On hold'],['done','Watched'],['dropped','Dropped']]},
+  film:{name:'Films',one:'film',sts:[['want','Want to watch'],['doing','Watching'],['done','Watched'],['dropped','Dropped']]},
+  book:{name:'Books',one:'book',sts:[['want','To read'],['doing','Reading'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
+  comic:{name:'Comics',one:'comic run',sts:[['want','To read'],['doing','Reading'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
+  game:{name:'Games',one:'game',sts:[['want','To play'],['doing','Playing'],['hold','On hold'],['done','Played'],['dropped','Dropped']]},
+  theatre:{name:'Theatre',one:'show',sts:[['want','Considering'],['book','To book'],['doing','Booked'],['done','Seen'],['dropped','Missed']]},
+  exhibition:{name:'Exhibitions',one:'exhibition',sts:[['want','Want to see'],['doing','Booked'],['done','Seen'],['dropped','Missed']]}
 };
-const ST=['want','doing','done','dropped'];
-const COLLS=['items','lists','friends','tasks','dis','groups'];
+const SEC_ORDER=['doing','book','want','hold','done','dropped'];
+const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
+const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k])[1];
+const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues'];
 const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['lists','Lists'],['friends','Friends'],['admin','Admin']];
-const DATE_LABEL={theatre:'Performance date',exhibition:'Closes on'};
+
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -182,17 +227,51 @@ const norm=s=>String(s||'').toLowerCase().replace(/\(.*?\)|:.*$/g,'').replace(/[
 const fmtDate=d=>{if(!d)return'';const x=new Date(d+'T12:00:00');return isNaN(x)?d:x.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:x.getFullYear()===new Date().getFullYear()?undefined:'numeric'})};
 const daysSince=d=>d?Math.floor((new Date(today()+'T12:00:00')-new Date(d+'T12:00:00'))/864e5):null;
 function ago(d){const n=daysSince(d);if(n===null)return'never';if(n<0)return'in '+(-n)+' days';if(n===0)return'today';if(n===1)return'yesterday';if(n<14)return n+' days ago';if(n<60)return Math.round(n/7)+' weeks ago';if(n<730)return Math.round(n/30.4)+' months ago';return Math.round(n/365)+' years ago'}
+/* ---------- rough dates: '21 Jan 27', 'Feb 2027', 'Dec', 'Summer 2027', 'TBC', '2027-01-21' ---------- */
+const FULLM=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const SEASONS={spring:'03',summer:'06',autumn:'09',fall:'09',winter:'12'};
+const mIdx=w=>{const i=MONTHS.indexOf(String(w||'').slice(0,3).toLowerCase());return i<0?-1:i};
+const pad=n=>String(n).padStart(2,'0');
+function pickYear(m,d,preferPast){const t=new Date(today()+'T12:00:00'),Y=t.getFullYear();const c=[Y-1,Y,Y+1].map(y=>({y,diff:(new Date(y,m,d||1,12)-t)/864e5}));
+  if(preferPast){const p=c.filter(x=>x.diff<=7);return (p.length?p[p.length-1]:c[1]).y}
+  const w=c.find(x=>x.diff>=-213&&x.diff<=152);return (w||c.reduce((a,b)=>Math.abs(a.diff)<Math.abs(b.diff)?a:b)).y}
+const fullYear=y=>y==null?null:(+y<100?2000+(+y):+y);
+/* returns a stored value: 'YYYY-MM-DD', 'YYYY-MM', or the text as typed (seasons, TBC) */
+function parseDateish(raw,preferPast){let s=String(raw||'').trim().replace(/^(starts?|from|opens?|closes?|until|ends?)\s+/i,'').replace(/(\d)(st|nd|rd|th)\b/gi,'$1').replace(/,/g,' ').replace(/\s+/g,' ').trim();
+  if(!s)return '';let m;
+  if(m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/))return s;
+  if(m=s.match(/^(\d{4})-(\d{2})$/))return s;
+  if(m=s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})$/))return `${fullYear(m[3])}-${pad(m[2])}-${pad(m[1])}`;
+  if(m=s.match(/^(\d{1,2}) ([a-z]+)(?: (\d{2,4}))?$/i)){const mo=mIdx(m[2]);if(mo>=0){const y=fullYear(m[3])??pickYear(mo,+m[1],preferPast);return `${y}-${pad(mo+1)}-${pad(m[1])}`}}
+  if((m=s.match(/^([a-z]+) (\d{2})$/i))&&mIdx(m[1])>=0)return `${fullYear(m[2])}-${pad(mIdx(m[1])+1)}`;
+  if(m=s.match(/^([a-z]+) (\d{1,2})(?: (\d{4}))?$/i)){const mo=mIdx(m[1]);if(mo>=0&&+m[2]<=31){const y=fullYear(m[3])??pickYear(mo,+m[2],preferPast);return `${y}-${pad(mo+1)}-${pad(m[2])}`}}
+  if(m=s.match(/^([a-z]+)(?: (\d{2,4}))?$/i)){const w=m[1].toLowerCase(),mo=mIdx(w);if(mo>=0&&(w.length===3||FULLM[mo].startsWith(w)||(w==='sept'))){const y=fullYear(m[2])??pickYear(mo,15,preferPast);return `${y}-${pad(mo+1)}`}}
+  if(m=s.match(/^(\d{4})$/))return s;
+  return raw.trim()}
+/* a sortable key: exact dates sort on the day, months at the month's end, seasons mid-season, unknown last */
+function dkey(v){if(!v)return '';let m;if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;if(/^\d{4}-\d{2}$/.test(v))return v+'-31';
+  if(m=String(v).match(/(spring|summer|autumn|fall|winter)\s+(\d{4})/i))return `${m[2]}-${SEASONS[m[1].toLowerCase()]}-15`;
+  if(m=String(v).match(/^(\d{4})$/))return m[1]+'-12-31';if(m=String(v).match(/(\d{4})/))return m[1]+'-12-31';return '9999'}
+function fmtD(v){if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return fmtDate(v);
+  if(/^\d{4}-\d{2}$/.test(v)){const [y,mo]=v.split('-');const x=new Date(+y,+mo-1,15);return x.toLocaleDateString('en-GB',{month:'short',year:+y===new Date().getFullYear()?undefined:'numeric'})}return String(v)}
+const isFuture=v=>{const k=dkey(v);return !!k&&(k==='9999'||k>=today())};
+/* 'Oct 2027 - Jan 2028', '12 Nov-', '12 Nov – 3 Jan' */
+function parseRange(raw,preferPast){const s=String(raw||'').trim();const m=s.match(/^(.+?)\s*[-–—]\s*(.*)$/);
+  if(m&&parseDateish(m[1],preferPast)&&parseDateish(m[1],preferPast)!==m[1].trim()){return {start:parseDateish(m[1],preferPast),end:m[2]?parseDateish(m[2],preferPast):''}}
+  return {start:parseDateish(s,preferPast),end:''}}
+const looksLikeDate=t=>{const v=parseDateish(t);return !!v&&(v!==String(t).trim()||/^(tbc|tba|\d{4}|(spring|summer|autumn|fall|winter)( \d{4})?)$/i.test(String(t).trim()))};
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 async function getJSON(url,opts={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(url,{...opts,signal:c.signal});if(!r.ok)throw new Error(r.status+' from '+new URL(url).host);return await r.json()}finally{clearTimeout(t)}}
 
 /* ---------- state ---------- */
-const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},del:{}});
+const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},tcats:{},venues:{},del:{}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;for(const c of [...COLLS,'del'])if(o[c]&&typeof o[c]==='object')b[c]=o[c];return b}
 let S=normalize(ls.get('shelf.data',null));
 let cfg=ls.get('shelf.cfg',{});
 let feeds=ls.get('shelf.feeds',null);
 let seq=ls.get('shelf.seq',0),syncedSeq=ls.get('shelf.syncedSeq',0);
-const view={st:{},q:'',sheet:null,fexp:null,doneAll:{},tl:{},newtl:null,grp:null,newgrp:false};
+const view={venue:{},st:{},q:'',sheet:null,fexp:null,doneAll:{},tl:{},newtl:null,grp:null,newgrp:false,reorder:null,tcat:null,newtcat:false,texp:null};
 const saveCfg=()=>ls.set('shelf.cfg',cfg);
 function persist(){ls.set('shelf.data',S);seq++;ls.set('shelf.seq',seq);scheduleSync()}
 function put(coll,rec,quiet){rec.u=now();S[coll][rec.id]=rec;persist();if(!quiet)renderAll()}
@@ -292,7 +371,13 @@ async function search(type,q){
     const j=await getJSON(`https://api.themoviedb.org/3/search/movie?query=${enc(q)}${bearer?'':'&api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});
     return (j.results||[]).slice(0,12).map(m=>({title:m.title,year:(m.release_date||'').slice(0,4),sub:(m.release_date||'').slice(0,4),img:m.poster_path?'https://image.tmdb.org/t/p/w342'+m.poster_path:'',ext:{tmdb:m.id}}))}
   return wikiSearch(q,type)}
-async function enrich(it){
+/* background saves: many lookups at once write once, not hundreds of times */
+let softT=null;function softSave(rec){rec.u=now();S.items[rec.id]=rec;clearTimeout(softT);softT=setTimeout(()=>{persist();renderAll()},1200)}
+const UK_PLACES=['Q145','Q21','Q174193'];
+function wdTime(t){if(!t||!t.time)return '';const iso=t.time.slice(1,11);return t.precision>=11?iso:t.precision===10?iso.slice(0,7):iso.slice(0,4)}
+async function wdLabels(ids){if(!ids.length)return {};const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.map(enc).join('|')}&props=labels&languages=en&format=json&origin=*`);
+  const o={};for(const [k,e] of Object.entries(j.entities||{}))o[k]=(((e.labels||{}).en)||{}).value||'';return o}
+async function enrich(it,quiet){
   try{
     if(it.type==='tv'&&it.ext&&it.ext.tvmaze)await loadEps(it);
     if(it.ext&&it.ext.wd&&['film','book','comic','game'].includes(it.type)){
@@ -301,10 +386,25 @@ async function enrich(it){
       const lbx=v('P6127'),tmdb=v('P4947'),gr=v('P2969'),pub=v('P577');
       it.ext={...it.ext,...(lbx?{lbx}:{}),...(tmdb?{tmdb}:{}),...(gr?{gr}:{})};
       if(pub&&pub.time&&!it.year)it.year=pub.time.slice(1,5);
-      if(it.type==='film'&&it.year&&!/\d{4}/.test(it.sub||''))it.sub=it.year}
-    put('items',it,true);renderAll()}catch(e){/* offline or not found: fine */}}
-async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}/episodes`);
-  it.eps=j.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{}}
+      if(it.type==='film'){
+        /* UK release only: a publication date qualified with the UK as its place */
+        if(!it.rel){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])it.rel=uk[0]}
+        if(!it.dir){const ids=(c.P57||[]).map(x=>x.mainsnak.datavalue&&x.mainsnak.datavalue.value.id).filter(Boolean).slice(0,2);if(ids.length){const L=await wdLabels(ids);const d=ids.map(i=>L[i]).filter(Boolean).join(' & ');if(d)it.dir=d}}
+        if(it.year&&!/\d{4}/.test(it.sub||''))it.sub=it.year}}
+    if(it.type==='film'&&cfg.tmdb&&it.ext&&it.ext.tmdb&&(!it.rel||!it.dir)){const k=cfg.tmdb.trim(),bearer=k.length>40,o=bearer?{headers:{Authorization:'Bearer '+k}}:{},q=bearer?'':'?api_key='+enc(k);
+      if(!it.rel){const r=await getJSON(`https://api.themoviedb.org/3/movie/${enc(it.ext.tmdb)}/release_dates${q}`,o);const gb=((r.results||[]).find(x=>x.iso_3166_1==='GB')||{}).release_dates||[];
+        const pick=[3,2,4,5,6].map(t=>gb.filter(x=>x.type===t).map(x=>x.release_date.slice(0,10)).sort()[0]).find(Boolean);if(pick)it.rel=pick}
+      if(!it.dir){const cr=await getJSON(`https://api.themoviedb.org/3/movie/${enc(it.ext.tmdb)}/credits${q}`,o);const d=(cr.crew||[]).filter(x=>x.job==='Director').map(x=>x.name).slice(0,2).join(' & ');if(d)it.dir=d}}
+  }catch(e){/* offline or not found: fine */}
+  if(quiet)softSave(it);else{put('items',it,true);renderAll()}}
+/* one call gets the show (for its channel) and every episode */
+async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}?embed=episodes`);
+  const eps=((j._embedded||{}).episodes)||[];it.eps=eps.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{};
+  const net=j.network,web=j.webChannel,country=(net&&net.country&&net.country.code)||(web&&web.country&&web.country.code)||'';
+  /* UK dates only: UK channels, or streaming services that release worldwide on the same day */
+  const ukOk=country==='GB'||(!net&&!!web&&!web.country);it.ext={...it.ext,netc:country,web:!net&&!!web};
+  const t=today(),nx=it.eps.find(e=>e[4]&&e[4]>t);
+  if(ukOk&&nx&&nx[2]<=1){it.relAuto=nx[4];it.relNote=it.eps.some(e=>e[1]<nx[1])?'S'+nx[1]:'Premiere'}else{delete it.relAuto;delete it.relNote}}
 function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(safeUrl(it.link)){let h='Link';try{h=new URL(it.link).hostname.replace(/^www\./,'')}catch{}L.push([h,it.link])}
   if(it.type==='film')L.push(['Letterboxd',e.lbx?`https://letterboxd.com/film/${enc(e.lbx)}/`:e.tmdb?`https://letterboxd.com/tmdb/${enc(e.tmdb)}/`:`https://letterboxd.com/search/films/${q}/`]);
@@ -324,15 +424,22 @@ function progress(it){if(it.type==='tv'&&it.eps&&it.eps.length){const i=epInfo(i
 function subline(it){
   if(it.type==='tv'&&it.eps&&it.eps.length&&it.status==='doing'){const i=epInfo(it);return i.next?'Next: '+epCode(i.next):i.aired<i.total?'Up to date':'All watched'}
   if((it.type==='book'||it.type==='comic')&&it.status==='doing'&&it.page)return 'p. '+it.page+(it.pages?' of '+it.pages:'');
-  if(it.date&&DATE_LABEL[it.type]&&it.status!=='done')return (it.type==='exhibition'?'Closes ':'')+fmtDate(it.date);
+  const live=it.status!=='done'&&it.status!=='dropped';
+  if(it.type==='theatre')return [it.date?fmtD(it.date)+(it.end?'–'+fmtD(it.end):''):(it.status==='done'&&it.doneDate?fmtDate(it.doneDate):''),it.venue].filter(Boolean).join(' · ')||it.sub||'';
+  if(it.type==='exhibition')return [live&&it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?(live?'Closes ':'')+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
+  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
+  if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir].filter(Boolean).join(' · ');
   return it.sub||''}
-function setStatus(it,s){it.status=s;if(s==='done'){it.doneDate=it.doneDate||today();if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
+/* a show's next season only counts once you've started it, or if the whole show is new */
+const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.relNote==='Premiere')?it.relAuto:'');
+function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||today();if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
   for(const k of ['pages','page','year','doneDate','rating'])if(r[k])it[k]=r[k];if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
+  it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
   put('items',it);applyFeeds();enrich(it);return it}
 
 /* ---------- rendering ---------- */
@@ -340,12 +447,25 @@ function poster(it,tag){const t=`var(--${it.type})`;const p=progress(it);
   return `<span class="poster" style="--t:${t}">${it.img&&safeUrl(it.img)?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="ph">${it.img?'':esc(it.title)}</span>${tag?`<span class="tag">${esc(TYPES[it.type].one)}</span>`:''}${p!=null&&it.status==='doing'?`<span class="bar"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</span>`}
 function quick(it){
   if(it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length){const i=epInfo(it);if(i.next)return `<button class="qa" data-act="next" data-id="${esc(it.id)}">✓ ${epCode(i.next)}</button>`}
-  if(it.status==='want')return `<button class="qa" data-act="status" data-s="${it.type==='film'||it.type==='theatre'||it.type==='exhibition'?'done':'doing'}" data-id="${esc(it.id)}">${it.type==='film'?'Watched':it.type==='theatre'||it.type==='exhibition'?'Seen':'Start'}</button>`;
-  if(it.status==='doing'&&!(it.type==='tv'))return `<button class="qa" data-act="status" data-s="done" data-id="${esc(it.id)}">Finished</button>`;
+  const q=(s,l)=>`<button class="qa" data-act="status" data-s="${s}" data-id="${esc(it.id)}">${l}</button>`;
+  if(it.status==='want')return it.type==='film'?q('done','Watched'):it.type==='theatre'?q('book','To book'):it.type==='exhibition'?q('done','Seen'):q('doing','Start');
+  if(it.status==='book')return q('doing','Booked');
+  if(it.status==='hold')return q('doing','Resume');
+  if(it.status==='doing'&&it.type!=='tv')return it.type==='theatre'||it.type==='exhibition'?q('done','Seen'):q('done','Finished');
   return ''}
 function card(it,tag){return `<div class="card"><button class="card" data-act="open" data-id="${esc(it.id)}" aria-label="${esc(it.title)}">${poster(it,tag)}<span class="t">${esc(it.title)}</span><span class="s">${esc(subline(it))}</span></button>${quick(it)}</div>`}
-const SORTS={smart:'Default order',added:'Recently added',updated:'Recently updated',title:'Title A–Z',year:'Release year, newest',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
-function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
+/* ---------- custom order ---------- */
+function ordGet(x,ctx){if(ctx&&ctx.startsWith('list:')){const v=(x.lo||{})[ctx.slice(5)];if(v!=null)return v}return x.ord!=null?x.ord:-(x.added||x.u||0)}
+function ordSet(x,ctx,v){if(ctx&&ctx.startsWith('list:'))x.lo={...(x.lo||{}),[ctx.slice(5)]:v};else x.ord=v}
+function topOrd(recs,ctx){let m=Infinity;for(const r of recs)m=Math.min(m,ordGet(r,ctx));return m===Infinity?0:m-1000}
+function applyOrder(coll,ctx,ids,moved){const recs=ids.map(id=>S[coll][id]).filter(Boolean);const i=recs.findIndex(r=>r.id===moved);if(i<0)return;
+  const a=i>0?ordGet(recs[i-1],ctx):null,b=i<recs.length-1?ordGet(recs[i+1],ctx):null;let v=a==null&&b==null?0:a==null?b-1000:b==null?a+1000:(a+b)/2;
+  if(a!=null&&b!=null&&!(a<v&&v<b)){recs.forEach((r,n)=>{ordSet(r,ctx,n*1000);r.u=now()})}else{ordSet(recs[i],ctx,v);recs[i].u=now()}
+  persist();renderAll()}
+function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx)}" data-coll="${coll}">${recs.map((r,i)=>`<div class="ro" data-id="${esc(r.id)}">${coll==='items'?`<span class="th">${poster(r)}</span>`:''}<span class="grow">${esc(r.title||r.text)}${coll==='items'&&r.sub?`<div class="meta">${esc(r.sub)}</div>`:''}</span><button class="mv" data-act="mv" data-d="-1" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="mv" data-act="mv" data-d="1" aria-label="Move down" ${i<recs.length-1?'':'disabled'}>↓</button><span class="grip" aria-hidden="true">≡</span></div>`).join('')}</div>`}
+function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
+const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',year:'Release year, newest',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
+function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
 view.sort=ls.get('lifelog.sort',{});
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
@@ -356,39 +476,64 @@ function sortBy(a,mode){const cmp={
   finished:(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||''),
   progress:(x,y)=>(progress(y)??-1)-(progress(x)??-1),
   author:(x,y)=>String(x.sub||'~').toLowerCase().localeCompare(String(y.sub||'~').toLowerCase()),
-  date:(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)}[mode];
+  date:(x,y)=>(dkey(x.date)||'z').localeCompare(dkey(y.date)||'z'),
+  release:(x,y)=>(dkey(relOf(x))||'z').localeCompare(dkey(relOf(y))||'z'),
+  director:(x,y)=>String(x.dir||'~').localeCompare(String(y.dir||'~'))||ordGet(x)-ordGet(y)}[mode];
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
-function sortSel(key,type){const cur=view.sort[key]||'smart';return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
-function sortItems(a,st,mode){if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
+function sortSel(key,type){const cur=view.sort[key]||'custom';return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
+function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
 function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
 
-function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'),'doing');
-  const upcoming=it.filter(i=>i.date&&i.status!=='done'&&i.status!=='dropped'&&DATE_LABEL[i.type]&&daysSince(i.date)<=0).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
-  const fr=friendsSorted().slice(0,5);const tk=openTasks().slice(0,6);
+function comingUp(){const out=[],t=today(),soon=k=>k&&k!=='9999'&&k>=t&&k<=new Date(Date.now()+150*864e5).toISOString().slice(0,10);
+  for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
+    if(i.type==='theatre'&&i.date&&dkey(i.date)>=t&&dkey(i.date)!=='9999')out.push([i,(i.status==='doing'?'Booked for ':'')+fmtD(i.date),i.date]);
+    else if(i.type==='exhibition'){if(i.opens&&soon(dkey(i.opens)))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(i.date&&soon(dkey(i.date)))out.push([i,'Closes '+fmtD(i.date),i.date])}
+    else if((i.type==='film'||i.type==='tv')&&soon(dkey(relOf(i))))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
+  return out.sort((a,b)=>dkey(a[2]).localeCompare(dkey(b[2])))}
+function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
+  const upcoming=comingUp().slice(0,10);
+  const fr=friendsByNeed().slice(0,5);const tk=openTasks().slice(0,6);
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
-  ${upcoming.length?`<section><h3>Coming up</h3><div class="list">${upcoming.map(i=>`<button class="li" style="border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;width:100%" data-act="open" data-id="${esc(i.id)}"><span class="grow"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(DATE_LABEL[i.type])} ${esc(fmtDate(i.date))}</div></span><span class="badge ${daysSince(i.date)>-8?'w':''}">${esc(ago(i.date))}</span></button>`).join('')}</div></section>`:''}
-  <div class="cols"><section><h3>Friends <small><a href="#friends">all</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>
+  ${upcoming.length?`<section><h3>Coming up</h3><div class="list">${upcoming.map(([i,label,v])=>`<button class="li" style="border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;width:100%" data-act="open" data-id="${esc(i.id)}"><span class="grow"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></span><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></button>`).join('')}</div></section>`:''}
+  <div class="cols"><section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>
   <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section></div>`}
 
 function tabLists(type){return Object.values(S.lists).filter(l=>l.type===type||(!l.type&&items().some(i=>i.type===type&&(i.lists||[]).includes(l.id)))).sort((a,b)=>a.name.localeCompare(b.name))}
 function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=norm(view.q);
   let all=items().filter(i=>i.type===type);const tl=tabLists(type);if(view.tl[type]&&!S.lists[view.tl[type]])view.tl[type]=null;const sel=view.tl[type];
   const inList=id=>all.filter(i=>(i.lists||[]).includes(id)).length;
-  if(sel)all=all.filter(i=>(i.lists||[]).includes(sel));const counts=ST.map(s=>all.filter(i=>i.status===s).length);
+  if(sel)all=all.filter(i=>(i.lists||[]).includes(sel));
+  const vkind=type==='theatre'?'theatre':type==='exhibition'?'museum':null;const vs=vkind?Object.values(S.venues).filter(v=>v.kind===vkind).sort((a,b)=>a.name.localeCompare(b.name)):[];
+  const vsel=vkind&&view.venue[type];if(vsel)all=all.filter(i=>norm(i.venue)===norm(vsel));
+  const keys=stKeys(type);const counts=keys.map(s=>all.filter(i=>i.status===s).length);
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
-  const sec=s=>{let a=sortItems(all.filter(i=>i.status===s),s,view.sort[type]);if(!a.length)return '';const lim=s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18;const shown=lim?a.slice(0,18):a;
-    return `<section><h3>${esc(T.st[ST.indexOf(s)])} <small>${a.length}</small></h3><div class="grid">${shown.map(i=>card(i)).join('')}</div>${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
-  const body=(st==='all'?['doing','want','done','dropped']:[st]).map(sec).join('');
-  const listRow=`<div class="chips tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}</div>`;
-  return `<div class="head"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}">${sortSel(type,type)}</div>
+  const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'custom');const ro=view.reorder==='tab:'+type+':'+(sel||'');
+  const releasing=(type==='film'||type==='tv')?all.filter(i=>(i.status==='want'||i.status==='hold')&&relOf(i)&&isFuture(relOf(i))):[];const relSet=new Set(releasing.map(i=>i.id));
+  const groupsOf=(s,a)=>{if(type==='book'&&s==='want'&&(mode==='custom'||mode==='smart')&&a.some(i=>i.plan)){const ms=[...new Set(a.map(i=>i.plan).filter(Boolean))].sort();return [...ms.map(m=>[fmtMonth(m),a.filter(i=>i.plan===m)]),['Later',a.filter(i=>!i.plan)]].filter(g=>g[1].length)}
+    if(mode==='director'){const ds=[...new Set(a.map(i=>i.dir||''))].sort((x,y)=>(!x)-(!y)||x.localeCompare(y));return ds.map(d=>[d||'Director not known',a.filter(i=>(i.dir||'')===d)])}
+    return [[null,a]]};
+  const blockOf=(a)=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i)).join('')}</div>`;
+  const sec=s=>{let a=sortItems(all.filter(i=>i.status===s&&!relSet.has(i.id)),s,mode,ctx);if(!a.length)return '';const lim=!ro&&s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18&&mode!=='director';const shown=lim?a.slice(0,18):a;
+    return `<section><h3>${esc(stLabel(type,s))} <small>${a.length}</small></h3>${groupsOf(s,shown).map(([g,x])=>(g?`<h4 class="sub">${esc(g)} <small>${x.length}</small></h4>`:'')+blockOf(x)).join('')}${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
+  const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Coming out <small>${releasing.length} · UK dates</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
+  const body=relSec+(st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st]).map(sec).join('');
+  const venueRow=vkind&&vs.length?`<div class="chips sx" role="group" aria-label="Venues"><button class="chip" data-act="vsel" data-t="${type}" data-v="" aria-pressed="${!vsel}">All venues</button>${vs.map(v=>`<button class="chip" data-act="vsel" data-t="${type}" data-v="${esc(v.name)}" aria-pressed="${norm(vsel)===norm(v.name)}">${esc(v.name)}<span>${items().filter(i=>i.type===type&&norm(i.venue)===norm(v.name)).length}</span></button>`).join('')}</div>`:'';
+  const venuePanel=vkind?venuesPanel(vkind,vs):'';
+  const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}</div>`;
+  return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. Each status section is ordered separately.</p>`:''}
   ${listRow}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
-  <div class="chips" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...ST.map((s,i)=>[s,T.st[i],counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
+  ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
   ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
-  ${body||`<div class="empty">${q?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}`}
+  ${body||`<div class="empty">${q||vsel?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}${venuePanel}`}
+const fmtMonth=m=>{const [y,mo]=m.split('-');return new Date(+y,+mo-1,15).toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
+function venuesPanel(kind,vs){return `<details class="panel" style="margin-top:26px" ${view.vopen?'open':''} data-act="vopen"><summary style="cursor:pointer;font-weight:600;min-height:32px">Your ${kind==='theatre'?'theatres':'museums and galleries'} <small class="muted">${vs.length}</small></summary>
+  <div class="list" style="margin:10px 0">${vs.map(v=>`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${esc(v.name)}</b></span><a class="qa" href="${esc(safeUrl(v.link)||'https://www.google.com/search?q='+enc(v.name+" what's on"))}" target="_blank" rel="noopener" style="text-decoration:none">What's on ↗</a><button class="qa" data-act="vdel" data-id="${esc(v.id)}">Remove</button>
+    <label class="f" style="flex-basis:100%">Link to their what's-on page<input type="url" data-vset="link" data-id="${esc(v.id)}" value="${esc(v.link||'')}" placeholder="https://"></label></div>`).join('')||'<div class="li muted small">None yet.</div>'}</div>
+  <form class="form vadd" data-kind="${kind}"><input type="text" name="n" placeholder="Add a ${kind==='theatre'?'theatre':'museum or gallery'}" aria-label="Venue name" required><button class="btn">Add</button></form></details>`}
 
 function vLists(){const all_=Object.values(S.lists).sort((a,b)=>a.name.localeCompare(b.name));
   const groups=[['','Across everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>[n,all_.filter(l=>(l.type||'')===k)]).filter(g=>g[1].length);
@@ -398,13 +543,19 @@ function vLists(){const all_=Object.values(S.lists).sort((a,b)=>a.name.localeCom
     return `<a href="#list-${esc(l.id)}" class="panel" style="text-decoration:none;color:inherit;display:flex;gap:12px;align-items:center"><span style="display:flex;width:84px;flex:none">${its.slice(0,3).map((i,n)=>`<span style="width:44px;margin-left:${n?-18:0}px;flex:none">${poster(i)}</span>`).join('')||'<span class="poster" style="width:44px"></span>'}</span><span><b style="font-size:17px">${esc(l.name)}</b><div class="muted small">${its.length} items · ${left} to go</div></span></a>`}).join('')}</div></section>`).join('')
   :`<div class="empty">Make a list for one tab ("Booker shortlist" under Books) or across everything ("Recommended by Sam"). You can also create tab lists from inside each tab.</div>`}`}
 function vList(id){const l=S.lists[id];if(!l)return `<div class="empty">That list no longer exists. <a href="#lists">Back to lists</a></div>`;
-  const its=items().filter(i=>(i.lists||[]).includes(id));const sm=view.sort['list-'+id];const todo=sortItems(its.filter(i=>i.status!=='done'&&i.status!=='dropped'),'doing',sm),done=sortItems(its.filter(i=>i.status==='done'||i.status==='dropped'),'done',sm);
-  return `<div class="head"><h1>${esc(l.name)}</h1>${sortSel('list-'+id,l.type||'list')}<button class="btn sm" data-act="renlist" data-id="${esc(id)}">Rename</button><button class="btn sm danger" data-act="dellist" data-id="${esc(id)}">Delete list</button></div>
+  const its=items().filter(i=>(i.lists||[]).includes(id));const sm=view.sort['list-'+id]||'custom',ctx='list:'+id,ro=view.reorder==='list:'+id;const todo=sortItems(its.filter(i=>i.status!=='done'&&i.status!=='dropped'),'doing',sm,ctx),done=sortItems(its.filter(i=>i.status==='done'||i.status==='dropped'),'done',sm,ctx);
+  const grid=a=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i,true)).join('')}</div>`;
+  return `<div class="head"><h1>${esc(l.name)}</h1><span class="tools">${sortSel('list-'+id,l.type||'list')}${sm==='custom'?reorderBtn('list:'+id):''}</span><button class="btn sm" data-act="renlist" data-id="${esc(id)}">Rename</button><button class="btn sm danger" data-act="dellist" data-id="${esc(id)}">Delete list</button></div>
   <p class="muted">${l.type?esc(TYPES[l.type].name)+' list · ':''}${its.length} items, ${todo.length} still to go. Items stay on their own shelves too.${l.type?` <a href="#${esc(l.type)}" data-act="tlgo" data-t="${esc(l.type)}" data-l="${esc(id)}">Show in ${esc(TYPES[l.type].name)}</a>`:''}</p>
-  <section><h3>To go <small>${todo.length}</small></h3>${todo.length?`<div class="grid">${todo.map(i=>card(i,true)).join('')}</div>`:'<div class="empty">Tap <b>+ Add</b> to put something on this list.</div>'}</section>
-  ${done.length?`<section><h3>Done <small>${done.length}</small></h3><div class="grid">${done.map(i=>card(i,true)).join('')}</div></section>`:''}`}
+  <section><h3>To go <small>${todo.length}</small></h3>${todo.length?grid(todo):'<div class="empty">Tap <b>+ Add</b> to put something on this list.</div>'}</section>
+  ${done.length?`<section><h3>Done <small>${done.length}</small></h3>${grid(done)}</section>`:''}`}
 
-function friendsSorted(){return Object.values(S.friends).map(f=>{const d=daysSince(f.last);const due=f.every&&(d==null||d>f.every);return {...f,d,due}}).sort((a,b)=>(b.due-a.due)||((b.d==null?1e9:b.d)-(a.d==null?1e9:a.d)))}
+function friendsAll(){return Object.values(S.friends).map(f=>{const d=daysSince(f.last);const due=!!(f.every&&(d==null||d>f.every));return {...f,d,due}})}
+/* Friends tab: most recently seen first; never-seen at the end, by name */
+function friendsSorted(){return friendsAll().sort((a,b)=>(a.d==null)-(b.d==null)||(a.d-b.d)||a.name.localeCompare(b.name))}
+/* Home: who most needs a catch-up (overdue first, then longest since seen) */
+function friendsByNeed(){return friendsAll().sort((a,b)=>(b.due-a.due)||((b.d==null?1e9:b.d)-(a.d==null?1e9:a.d)))}
+function mergeDates(f,dates){f.log=[...new Set([...(f.log||[]),...dates.filter(Boolean)])].sort();if(f.log.length)f.last=f.log[f.log.length-1]}
 function friendRow(f){return `<div class="li friend"><span class="grow"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`Last seen ${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.due?' · <span class="over">due a catch-up</span>':''}</div></span><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button></div>`}
 function groupsSorted(){return Object.values(S.groups).sort((a,b)=>a.name.localeCompare(b.name))}
 const members=gid=>Object.values(S.friends).filter(f=>(f.groups||[]).includes(gid));
@@ -412,9 +563,10 @@ function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=grou
   let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
   const gname=id=>S.groups[id]&&S.groups[id].name;
   return `<div class="head"><h1>${esc(g?g.name:'Friends')}</h1></div>
-  <div class="chips" role="group" aria-label="Groups"><button class="chip" data-act="gsel" data-id="" aria-pressed="${!g}">Everyone<span>${Object.keys(S.friends).length}</span></button>${gs.map(x=>`<button class="chip" data-act="gsel" data-id="${esc(x.id)}" aria-pressed="${g&&g.id===x.id}">${esc(x.name)}<span>${members(x.id).length}</span></button>`).join('')}${view.newgrp?`<form id="newgroup" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="Group name, e.g. Uni friends" aria-label="New group name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newgrp">+ New group</button>`}</div>
-  ${g?`<div class="panel" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span class="grow" style="flex:1 1 200px"><b>${g.last?`All together ${esc(ago(g.last))}`:'Not seen as a group yet'}</b><div class="small muted">${g.last?esc(fmtDate(g.last))+' · ':''}${members(g.id).length} people${(g.log||[]).length>1?' · previously '+(g.log||[]).slice(-6,-1).reverse().map(d=>esc(fmtDate(d))).join(', '):''}</div></span>
-    <button class="btn sm pri" data-act="gsaw" data-id="${esc(g.id)}">Saw the group today</button><label class="f" style="flex:0 0 auto">or log another date<input type="date" data-gset="last" data-id="${esc(g.id)}" value="" max="${today()}" style="width:auto;min-height:36px;padding:5px 8px"></label><button class="btn sm" data-act="grename" data-id="${esc(g.id)}">Rename</button><button class="btn sm danger" data-act="gdel" data-id="${esc(g.id)}">Delete group</button></div>`:''}
+  <div class="chips sx" role="group" aria-label="Groups"><button class="chip" data-act="gsel" data-id="" aria-pressed="${!g}">Everyone<span>${Object.keys(S.friends).length}</span></button>${gs.map(x=>`<button class="chip" data-act="gsel" data-id="${esc(x.id)}" aria-pressed="${g&&g.id===x.id}">${esc(x.name)}<span>${members(x.id).length}</span></button>`).join('')}${view.newgrp?`<form id="newgroup" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="Group name, e.g. Uni friends" aria-label="New group name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newgrp">+ New group</button>`}</div>
+  ${g?`<div class="panel gpanel"><b>${g.last?`All together ${esc(ago(g.last))}`:'Not seen as a group yet'}</b><div class="small muted">${g.last?esc(fmtDate(g.last))+' · ':''}${members(g.id).length} people${(g.log||[]).length>1?' · previously '+(g.log||[]).slice(-6,-1).reverse().map(d=>esc(fmtDate(d))).join(', '):''}</div>
+    <div class="grow2"><button class="btn sm pri" data-act="gsaw" data-id="${esc(g.id)}">Saw the group today</button><label class="f">or log another date<input type="date" data-gset="last" data-id="${esc(g.id)}" value="" max="${today()}"></label></div>
+    <div class="gmeta"><button class="qa" data-act="grename" data-id="${esc(g.id)}">Rename group</button><button class="qa danger" data-act="gdel" data-id="${esc(g.id)}">Delete group</button></div></div>`:''}
   <form class="form" id="newfriend" style="margin-bottom:20px"><input type="text" name="n" placeholder="${g?'Add someone to '+esc(g.name):'Name'}" aria-label="Friend's name" required><input type="date" name="d" aria-label="Last seen (optional)" max="${today()}"><button class="btn pri">Add friend</button></form>
   ${g&&Object.keys(S.friends).length>fs.length?`<p class="small muted" style="margin-top:-10px">To add existing friends to this group, tap their name under Everyone and tick the group.</p>`:''}
   ${fs.length?`<div class="list">${fs.map(f=>`<div class="li friend" style="flex-wrap:wrap"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="fexp" data-id="${esc(f.id)}"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.every?` · every ${Math.round(f.every/7)} weeks`:''}${f.due?' · <span class="over">due</span>':''}${!g&&(f.groups||[]).length?' · '+(f.groups||[]).map(gname).filter(Boolean).map(esc).join(', '):''}</div></button><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button>
@@ -429,13 +581,31 @@ function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=grou
 function logGroup(gid,d){const g=S.groups[gid];if(!g||!d)return;g.log=[...new Set([...(g.log||[]),d])].sort();g.last=g.log[g.log.length-1];
   for(const f of members(gid)){f.log=[...new Set([...(f.log||[]),d])].sort();f.last=f.log[f.log.length-1];f.u=now()}put('groups',g);toast(`Logged ${g.name} (${members(gid).length} people)`)}
 
-function openTasks(){return Object.values(S.tasks).filter(t=>!t.done).sort((a,b)=>(a.due&&b.due?a.due.localeCompare(b.due):a.due?-1:b.due?1:0)||(a.added||0)-(b.added||0))}
-function taskRow(t){const od=t.due&&!t.done&&daysSince(t.due)>0;return `<div class="li"><button class="check" role="checkbox" aria-checked="${!!t.done}" aria-label="Done" data-act="tdone" data-id="${esc(t.id)}"></button><span class="grow ${t.done?'done-t':''}">${esc(t.text)}${t.due?`<div class="meta ${od?'over':''}">${od?'Overdue · ':'Due '}${esc(fmtDate(t.due))}</div>`:''}</span><button class="qa" data-act="tdel" data-id="${esc(t.id)}" aria-label="Delete task">Delete</button></div>`}
-function vAdmin(){const open=openTasks();const done=Object.values(S.tasks).filter(t=>t.done).sort((a,b)=>(b.u||0)-(a.u||0));
-  return `<div class="head"><h1>Admin</h1></div>
-  <form class="form" id="newtask" style="margin-bottom:20px"><input type="text" name="n" placeholder="Renew passport, book dentist…" aria-label="New task" required style="flex:3 1 220px"><input type="date" name="d" aria-label="Due date (optional)"><button class="btn pri">Add</button></form>
-  ${open.length?`<div class="list">${open.map(taskRow).join('')}</div>`:'<div class="empty">All clear.</div>'}
-  ${done.length?`<section style="margin-top:26px"><h3>Done <small>${done.length} · <button class="qa" data-act="tclear">Clear done</button></small></h3><div class="list">${done.slice(0,30).map(taskRow).join('')}</div></section>`:''}`}
+function catsSorted(){return Object.values(S.tcats).sort((a,b)=>(a.ord??a.added??0)-(b.ord??b.added??0))}
+function openTasks(){return Object.values(S.tasks).filter(t=>!t.done).sort((a,b)=>(a.due&&b.due?a.due.localeCompare(b.due):a.due?-1:b.due?1:0)||ordGet(a)-ordGet(b))}
+function taskRow(t,full){const od=t.due&&!t.done&&daysSince(t.due)>0;const c=t.cat&&S.tcats[t.cat];const subs=t.subs||[],sd=subs.filter(x=>x.done).length;
+  const metaBits=[t.due?(od?'Overdue · ':'Due ')+esc(fmtDate(t.due)):'',subs.length?`${sd} of ${subs.length} done`:'',t.notes?'Has notes':'',!full&&c?esc(c.name):''].filter(Boolean);
+  return `<div class="li" style="flex-wrap:wrap"><button class="check" role="checkbox" aria-checked="${!!t.done}" aria-label="Done" data-act="tdone" data-id="${esc(t.id)}"></button><button class="grow ${t.done?'done-t':''}" style="background:none;border:0;text-align:left;padding:0" data-act="texp" data-id="${esc(t.id)}">${esc(t.text)}${metaBits.length?`<div class="meta ${od?'over':''}">${metaBits.join(' · ')}</div>`:''}</button>
+  ${full&&view.texp===t.id?`<div style="flex-basis:100%;display:grid;gap:10px;padding:10px 0 4px 38px"><label class="f">Task<input type="text" data-tset="text" data-id="${esc(t.id)}" value="${esc(t.text)}"></label>
+    <div class="form"><label class="f">Due<input type="date" data-tset="due" data-id="${esc(t.id)}" value="${esc(t.due||'')}"></label><label class="f">Category<select data-tset="cat" data-id="${esc(t.id)}"><option value="">No category</option>${catsSorted().map(x=>`<option value="${esc(x.id)}" ${t.cat===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+    <div><div class="small muted" style="margin-bottom:4px">Steps</div><div class="list">${subs.map(x=>`<div class="li" style="min-height:48px;padding:6px 10px"><button class="check" role="checkbox" aria-checked="${!!x.done}" aria-label="Done" data-act="sdone" data-id="${esc(t.id)}" data-s="${esc(x.id)}"></button><span class="grow ${x.done?'done-t':''}">${esc(x.text)}</span><button class="qa" data-act="sdel" data-id="${esc(t.id)}" data-s="${esc(x.id)}" aria-label="Remove step">Remove</button></div>`).join('')}
+      <form class="form subadd li" data-id="${esc(t.id)}" style="padding:6px 10px;gap:6px"><input type="text" name="n" placeholder="Add a step" aria-label="Add a step" required style="min-height:38px;padding:6px 10px"><button class="btn sm">Add</button></form></div></div>
+    <label class="f">Notes<textarea data-tset="notes" data-id="${esc(t.id)}" placeholder="Details, reference numbers, links…">${esc(t.notes||'')}</textarea></label>
+    <div><button class="btn sm danger" data-act="tdel" data-id="${esc(t.id)}">Delete task</button></div></div>`:''}</div>`}
+function vAdmin(){if(view.tcat&&!S.tcats[view.tcat])view.tcat=null;const cats=catsSorted(),c=view.tcat&&S.tcats[view.tcat];
+  const all=Object.values(S.tasks),inCat=t=>c?t.cat===c.id:true;
+  const open=all.filter(t=>!t.done&&inCat(t)).sort((a,b)=>ordGet(a)-ordGet(b));const done=all.filter(t=>t.done&&inCat(t)).sort((a,b)=>(b.u||0)-(a.u||0));
+  const roKey='tasks:'+(c?c.id:'all'),ro=view.reorder===roKey;
+  const block=ts=>ro?reorderList(ts,'task','tasks'):`<div class="list">${ts.map(t=>taskRow(t,true)).join('')}</div>`;
+  let body;
+  if(c)body=open.length?block(open):`<div class="empty">Nothing open in ${esc(c.name)}.</div>`;
+  else{const groups=[...cats.map(x=>[x,open.filter(t=>t.cat===x.id)]),[null,open.filter(t=>!t.cat||!S.tcats[t.cat])]].filter(g=>g[1].length);
+    body=groups.length?groups.map(([x,ts])=>`<section><h3>${x?`<a href="#admin" data-act="tcsel" data-id="${esc(x.id)}" style="color:inherit;text-decoration:none">${esc(x.name)}</a>`:'No category'} <small>${ts.length}</small></h3>${block(ts)}</section>`).join(''):'<div class="empty">All clear.</div>'}
+  return `<div class="head"><h1>${esc(c?c.name:'Admin')}</h1><span class="tools">${open.length>1?reorderBtn(roKey):''}${c?`<button class="btn sm" data-act="tcren" data-id="${esc(c.id)}">Rename</button><button class="btn sm danger" data-act="tcdel" data-id="${esc(c.id)}">Delete</button>`:''}</span></div>
+  <div class="chips sx" role="group" aria-label="Categories"><button class="chip" data-act="tcsel" data-id="" aria-pressed="${!c}">All<span>${all.filter(t=>!t.done).length}</span></button>${cats.map(x=>`<button class="chip" data-act="tcsel" data-id="${esc(x.id)}" aria-pressed="${!!c&&c.id===x.id}">${esc(x.name)}<span>${all.filter(t=>!t.done&&t.cat===x.id).length}</span></button>`).join('')}${view.newtcat?`<form id="newtcat" class="form" style="flex:1 1 240px;gap:6px"><input type="text" name="n" placeholder="Category, e.g. Little" aria-label="New category name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtcat">+ New category</button>`}</div>
+  <form class="form" id="newtask" style="margin-bottom:20px"><input type="text" name="n" placeholder="${c?'Add to '+esc(c.name):'Renew passport, book dentist…'}" aria-label="New task" required style="flex:3 1 220px">${c?'':`<select name="c" aria-label="Category" style="flex:1 1 140px"><option value="">No category</option>${cats.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>`}<input type="date" name="d" aria-label="Due date (optional)" style="flex:1 1 140px"><button class="btn pri">Add</button></form>
+  ${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows.</p>`:''}${body}
+  ${done.length?`<section style="margin-top:26px"><h3>Done <small>${done.length} · <button class="qa" data-act="tclear">Clear done</button></small></h3><div class="list">${done.slice(0,30).map(t=>taskRow(t,true)).join('')}</div></section>`:''}`}
 
 function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB'):'never';const fd=feeds&&feeds.updated?new Date(feeds.updated).toLocaleString('en-GB'):'';
   return `<div class="head"><h1>Setup</h1></div><div class="cols">
@@ -446,17 +616,16 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
   <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
   <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p></section>
-  <section class="panel"><h3>Import from Notes</h3><p class="muted small">Paste a checklist, one thing per line. Ticked lines (- [x], ✓, ☑) come in as done.</p>
-  <form id="imp" style="display:grid;gap:8px"><div class="form"><select name="t" aria-label="Import into">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('')}<option value="friends">Friends</option><option value="tasks">Admin tasks</option></select><select name="s" aria-label="Status">${ST.slice(0,3).map(s=>`<option value="${s}">${['Want to','In progress','Done'][ST.indexOf(s)]}</option>`).join('')}</select></div>
-  <textarea name="x" placeholder="- [ ] Severance&#10;- [x] The Bear" aria-label="Lines to import"></textarea><label class="small"><input type="checkbox" name="look" checked> Look up covers and details for each (needs internet)</label><div><button class="btn pri">Import</button></div></form></section>
+  <section class="panel"><h3>Import your Notes list</h3><p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
+  <form id="impnote" style="display:grid;gap:8px"><textarea name="x" placeholder="Paste your note here" aria-label="Your note" style="min-height:160px"></textarea><div><button class="btn pri">Review import</button></div></form></section>
   <section class="panel"><h3>Backup</h3><p class="muted small">${items().length} items, ${Object.keys(S.friends).length} friends, ${Object.keys(S.tasks).length} tasks.</p><div class="form"><button class="btn" data-act="export">Download backup</button><label class="btn" style="text-align:center">Restore from file<input type="file" accept="application/json" id="restore" hidden></label></div></section>
   </div>`}
 
 function renderAll(){const r=(location.hash.slice(1)||'home');renderNav(r);const m=$('#main');
   const prevQ=document.activeElement&&document.activeElement.id==='q';
-  m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='setup'?vSetup():vHome();
+  m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='setup'?vSetup():r==='import'?vImport():vHome();
   if(prevQ){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
-  $('#fab').hidden=['setup'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':'+ Add';
+  $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':'+ Add';
   if(view.sheet)renderSheet();pill()}
 
 /* ---------- sheets ---------- */
@@ -484,21 +653,32 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <div class="hero"><div>${poster(it)}</div><div><h2>${esc(it.title)}</h2><p class="muted" style="margin:6px 0 10px">${esc(it.sub||'')}</p>
   <div class="links">${L.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join('')}</div>
   <div class="stars" aria-label="Rating">${[1,2,3,4,5].map(n=>`<button class="${(it.rating||0)>=n?'on':''}" data-act="rate" data-id="${esc(it.id)}" data-n="${n}" aria-label="${n} stars">★</button>`).join('')}</div></div></div>
-  <div class="seg" role="group" aria-label="Status">${ST.map((s,i)=>`<button data-act="status" data-s="${s}" data-id="${esc(it.id)}" aria-pressed="${it.status===s}">${esc(T.st[i])}</button>`).join('')}</div>
+  <div class="seg" role="group" aria-label="Status">${stKeys(it.type).map(s=>`<button data-act="status" data-s="${s}" data-id="${esc(it.id)}" aria-pressed="${it.status===s}">${esc(stLabel(it.type,s))}</button>`).join('')}</div>
   ${it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length?`<p><button class="btn sm" data-act="allseen" data-id="${esc(it.id)}">Mark whole show watched</button></p>`:''}
   ${extra}
-  <div class="blk"><div class="form">${DATE_LABEL[it.type]?`<label class="f">${esc(DATE_LABEL[it.type])}<input type="date" data-set="date" value="${esc(it.date||'')}"></label>`:''}${it.status==='done'?`<label class="f">Finished on<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
+  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">Finished on<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
   <div class="blk"><h3>Lists</h3>${lists.length?`<div class="chips">${lists.map(l=>`<button class="chip" data-act="tl" data-id="${esc(it.id)}" data-l="${esc(l.id)}" aria-pressed="${(it.lists||[]).includes(l.id)}">${esc(l.name)}</button>`).join('')}</div>`:'<p class="muted small">No lists yet. Make one on the <a href="#lists">Lists</a> page.</p>'}</div>
   <div class="blk" style="display:grid;gap:10px"><label class="f">Notes<textarea data-set="notes" placeholder="Who recommended it, where to watch, thoughts…">${esc(it.notes||'')}</textarea></label>
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
   <div class="form"><label class="f">Title<input type="text" data-set="title" value="${esc(it.title)}"></label><label class="f">Subtitle<input type="text" data-set="sub" value="${esc(it.sub||'')}"></label></div>
   <label class="f">Cover image URL<input type="url" data-set="img" value="${esc(it.img||'')}" placeholder="https://"></label></div>
   <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
+const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
+function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
+function itemFields(it){const f=[];
+  if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
+  if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`);
+  if(it.type==='theatre')f.push(dateField('Date, or run starts','date',it.date),dateField('Run ends','end',it.end));
+  if(it.type==='exhibition')f.push(dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
+  if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
+  if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
+    f.push(`<label class="f">Plan to read in<select data-set="plan"><option value="">No plan (later)</option>${opts.map(v=>`<option value="${v}" ${it.plan===v?'selected':''}>${esc(fmtMonth(v))}</option>`).join('')}</select></label>`)}
+  return f.join('')}
 function addSheet(){const s=view.sheet;
   return `<div class="sh-top"><span class="small muted">${s.attach?'Find details':'Add'}${s.list&&S.lists[s.list]?' to '+esc(S.lists[s.list].name):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
   <form id="af" class="form"><input type="search" id="aq" placeholder="Search ${esc(TYPES[s.type].name.toLowerCase())}" value="${esc(s.q||'')}" aria-label="Search" enterkeyhint="search" autocomplete="off"><button class="btn pri">Search</button></form>
-  ${s.attach?'':`<div class="seg" style="margin:12px 0" role="group" aria-label="Add as">${ST.slice(0,3).map((st,i)=>`<button data-act="astatus" data-s="${st}" aria-pressed="${(s.status||'want')===st}">${esc(TYPES[s.type].st[i])}</button>`).join('')}</div>`}
+  ${s.attach?'':`<div class="seg" style="margin:12px 0" role="group" aria-label="Add as">${stKeys(s.type).filter(k=>k!=='dropped').map(st=>`<button data-act="astatus" data-s="${st}" aria-pressed="${(s.status||'want')===st}">${esc(stLabel(s.type,st))}</button>`).join('')}</div>`}
   <div id="results" style="margin-top:10px"></div>`}
 function paintResults(){const s=view.sheet,box=$('#results');if(!box)return;
   if(s.loading){box.innerHTML='<p class="muted">Searching…</p>';return}
@@ -508,6 +688,149 @@ function paintResults(){const s=view.sheet,box=$('#results');if(!box)return;
   box.innerHTML=(s.results.length?s.results.map((r,i)=>`<button class="res" data-act="pick" data-i="${i}">${poster({type:s.type,img:r.img,title:r.title})}<span><b>${esc(r.title)}</b><div class="small muted">${esc(r.sub)}</div></span></button>`).join(''):'<p class="muted">No matches.</p>')+manual}
 async function runSearch(){const s=view.sheet;const q=($('#aq')||{}).value||'';s.q=q.trim();if(!s.q)return;s.loading=true;s.err='';s.results=null;paintResults();
   const mine=s;try{const r=await search(s.type,s.q);if(view.sheet!==mine)return;s.results=r}catch(e){s.err=e.name==='AbortError'?'timed out':e.message}s.loading=false;paintResults()}
+
+/* ---------- whole-note import ---------- */
+const TOPS=[['admin',/^(life admin|admin|tasks|to ?do|life)$/i],['friends',/^friends$/i],['book',/^books?$/i],['tv',/^(television|tv|tv shows?)$/i],['film',/^(films?|movies?)$/i],
+  ['game',/^(video ?games|games)$/i],['theatre',/^(theatre|theater)$/i],['exhibition',/^(museums?\s*[\/&]\s*galleries|museums?( (and|&) galleries)?|galleries|exhibitions?)$/i],['comic',/^(comics|comic books)$/i]];
+const ST_HEAD=[['doing',/^(watching|reading|playing|currently (reading|watching|playing)|in progress|booked)$/],['book',/^(to be booked|to book)$/],['hold',/^(to finish|on hold|paused|unfinished)$/],
+  ['done',/^(watched|read|played|seen|done|finished|completed|visited)$/],['want',/^(to (watch|read|play|see|visit)|want to (watch|read|play|see)|upcoming|not booked|considering|temporary exhibitions|exhibitions|wishlist|backlog|new releases)$/]];
+const SPECIAL_LIST={book:{'graphic novels':'Graphic novels'},tv:{rewatch:'Rewatch'},film:{'new releases':'New releases',directors:'Directors'}};
+const SECRET=l=>/github_pat_|\bghp_[A-Za-z0-9]|\bgho_|xox[bpas]-|\bsk-[A-Za-z0-9]{12}|AKIA[0-9A-Z]{12}|-----BEGIN/.test(l)||(/^[A-Za-z0-9!@#$%^&*_.-]{8,}$/.test(l)&&/\d/.test(l)&&/[A-Za-z]/.test(l)&&!/\s/.test(l)&&!/^\d{1,2}[\/.-]\d{1,2}/.test(l));
+const headKey=h=>String(h||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim();
+function headStatus(h){const k=headKey(h);for(const [s,re] of ST_HEAD)if(re.test(k))return s;return null}
+function monthOfHeading(h){const w=headKey(h);const i=FULLM.indexOf(w);return i}
+function planFor(mi){const d=new Date();let y=d.getFullYear();if(mi<d.getMonth())y++;return y+'-'+pad(mi+1)}
+function splitTitle(type,raw,preferPast){let t=raw.trim(),dateText='',venue='',qual='',season='';
+  /* trailing (…) : a date, an episode count, or part of the title */
+  let m=t.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  let yearHint='';
+  if(m){const inner=m[2].trim();if(/^(19|20)\d{2}$/.test(inner)&&type!=='theatre'&&type!=='exhibition'){yearHint=inner}else if(/^\d+$/.test(inner)){t=m[1]}else if(looksLikeDate(inner)||looksLikeDate(inner.replace(/\s*[-–—].*$/,''))){dateText=inner;t=m[1]}}
+  const parts=t.split(/\s+[-–—]\s+/);
+  if(parts.length>1&&!dateText&&(looksLikeDate(parts[parts.length-1])||/^starts?\s/i.test(parts[parts.length-1]))){dateText=parts.pop()}
+  if(type==='exhibition'&&parts.length>1)venue=parts.pop();
+  t=parts.join(' - ').trim();
+  if(type==='tv'&&(m=t.match(/^(.*?)\s+S(\d{1,2})$/))){t=m[1];season=m[2]}
+  m=t.match(/^(.*?)\s*\(([^()]*)\)\s*$/);if(m){qual=m[2].trim()}
+  const keepQual=qual&&/\b(part|vol|volume|book)\b/i.test(qual);
+  let q=(m?m[1]:t).replace(/\?$/,'').trim();if(yearHint&&(type==='film'||type==='game'))q+=' '+yearHint;
+  return {typed:t,q,qual:keepQual?qual:'',dateText,venue,season,yearHint}}
+function parseNote(text){
+  const out={media:[],tasks:[],cats:[],friends:[],groups:[],venues:[],skipped:{secrets:0,done:0,dupes:0},lines:0};
+  let sec=null,h1=null,h2=null,month=-1,prevBlank=true,prevKind='top',lastTask=null,venueCand=[];const seen=new Map();
+  const flushVenues=()=>{for(const c of venueCand)if(!c.n&&(sec==='theatre'||sec==='exhibition'))out.venues.push({name:c.name,kind:sec==='theatre'?'theatre':'museum'});venueCand=[]};
+  for(const rawLine of String(text).split(/\r?\n/)){
+    const line=rawLine.replace(/\s+$/,'');const trimmed=line.trim();
+    if(!trimmed){prevBlank=true;continue}
+    if(SECRET(trimmed.replace(/^[-*•]\s*(\[[ xX]\]\s*)?/,''))){out.skipped.secrets++;continue}
+    out.lines++;
+    const im=line.match(/^(\s*)(?:[-*•◦]\s*)?(?:\[( |x|X)\]|(☐|◯|○)|(☑|✓|✔|✅))\s*(.*)$/)||line.match(/^(\s*)[-*•◦]\s+()()()(.*)$/);
+    if(!im){/* a heading, a top-level section, or a friend line */
+      const top=TOPS.find(([k,re])=>re.test(trimmed));
+      if(top&&(prevBlank||prevKind==='top'||!sec)){flushVenues();sec=top[0];h1=h2=null;month=-1;prevKind='top';prevBlank=false;continue}
+      if(!sec){prevBlank=false;continue}
+      if(sec==='friends'){const fm=trimmed.match(/^(.+?)\s*[:–—-]\s*(.+)$/);const dv=fm?parseDateish(fm[2],true):'';
+        if(fm&&/^\d{4}-\d{2}-\d{2}$/.test(dv)){(/group/i.test(h1||'')?out.groups:out.friends).push({name:fm[1].trim(),date:dv})}
+        else if(/^(individuals?|people|friends|groups?)$/i.test(trimmed))h1=trimmed;
+        else (/group/i.test(h1||'')?out.groups:out.friends).push({name:trimmed.replace(/:$/,''),date:''});
+        prevKind='item';prevBlank=false;continue}
+      const st=headStatus(trimmed),mi=sec==='book'?monthOfHeading(trimmed):-1;
+      if(mi>=0){month=mi;h2=null}
+      else if(sec==='theatre'||sec==='exhibition'){if(st){flushVenues();h1=trimmed;h2=null}else venueCand.push({name:trimmed,n:0})}
+      else if(st||prevBlank||prevKind==='top'){h1=trimmed;h2=null;month=-1}
+      else h2=trimmed;
+      prevKind='head';prevBlank=false;lastTask=null;continue}
+    /* an item */
+    const indent=(im[1]||'').replace(/\t/g,'    ').length,checked=!!(im[2]&&/x/i.test(im[2]))||!!im[4],txt=(im[5]||'').trim();prevBlank=false;prevKind='item';
+    if(!txt||!sec)continue;
+    for(const c of venueCand)c.n++;if(venueCand.length){/* the last heading had items, so it was a heading after all */const last=venueCand.pop();venueCand.forEach(c=>c.n=0);if(!h1||!headStatus(h1)){h1=last.name}else h2=last.name;flushVenues()}
+    if(sec==='admin'){const doneHead=headStatus(h1)==='done';
+      if(indent>0&&lastTask){if(!checked)lastTask.subs.push(txt);continue}
+      if(checked||doneHead){out.skipped.done++;lastTask=null;continue}
+      const cat=h1&&!doneHead?h1:'';if(cat&&!out.cats.includes(cat))out.cats.push(cat);
+      lastTask={text:txt,cat,subs:[]};out.tasks.push(lastTask);continue}
+    if(sec==='friends'){out.friends.push({name:txt,date:''});continue}
+    const type=sec,hs=headStatus(h1);let status=hs||'want';if(checked||hs==='done')status='done';
+    const sp=splitTitle(type,txt,status==='done');
+    const lists=[];const hk=headKey(h1);
+    if(h1&&!hs){lists.push((SPECIAL_LIST[type]||{})[hk]||h1.trim())}else if(h1&&SPECIAL_LIST[type]&&SPECIAL_LIST[type][hk])lists.push(SPECIAL_LIST[type][hk]);
+    const e={k:out.media.length,type,typed:sp.typed+(sp.qual&&!sp.typed.includes('(')?` (${sp.qual})`:''),q:sp.q,qual:sp.qual,status,lists,checked,
+      look:(type==='theatre'||type==='exhibition')?'skip':'todo',results:[],pick:-1,flag:false};
+    if(hk==='directors'&&h2&&!checked)e.dir=/^ghibli$/i.test(h2)?'Studio Ghibli':h2.trim();
+    if(type==='book'&&month>=0&&status==='want')e.plan=planFor(month);
+    if(sp.season)e.notes=`Waiting for season ${sp.season}`;
+    if(sp.dateText){if(type==='film'||type==='tv')e.rel=parseDateish(sp.dateText,status==='done');
+      else if(type==='theatre'){const r=parseRange(sp.dateText,status==='done');e.date=r.start;e.end=r.end}
+      else if(type==='exhibition'){if(/^starts?\b/i.test(sp.dateText))e.opens=parseDateish(sp.dateText);else{const r=parseRange(sp.dateText,status==='done');if(r.end){e.opens=r.start;e.date=r.end}else e.date=r.start}}}
+    if(sp.venue){e.venue=sp.venue;if(!out.venues.some(v=>norm(v.name)===norm(sp.venue)))out.venues.push({name:sp.venue,kind:type==='theatre'?'theatre':'museum'})}
+    const key=type+'|'+norm(sp.q)+(sp.qual?'|'+norm(sp.qual):'');
+    if(seen.has(key)){const first=seen.get(key);for(const l of lists)if(!first.lists.includes(l))first.lists.push(l);out.skipped.dupes++;continue}
+    seen.set(key,e);out.media.push(e)}
+  flushVenues();
+  const vseen=new Set();out.venues=out.venues.filter(v=>{const k=v.kind+norm(v.name);if(vseen.has(k))return false;vseen.add(k);return true});
+  return out}
+
+/* finding covers and details for each line */
+function bestMatch(q,res){const yr=(q.match(/ ((19|20)\d{2})$/)||[])[1];if(yr)q=q.replace(/ (19|20)\d{2}$/,'');const nq=norm(q);if(yr){const yi=res.findIndex(r=>norm(r.title)===nq&&String(r.sub||r.year||'').includes(yr));if(yi>=0)return {i:yi,flag:false}}let i=res.findIndex(r=>norm(r.title)===nq);let flag=false;
+  if(i<0){i=res.length?0:-1;if(i===0){const nr=norm(res[0].title);flag=!(nr&&nq&&(nr.includes(nq)||nq.includes(nr))&&Math.min(nr.length,nq.length)/Math.max(nr.length,nq.length)>=.6)}else flag=true}
+  return {i,flag}}
+async function runLookups(){const imp=view.imp;if(!imp||imp.running)return;imp.running=true;
+  const lanes={};for(const e of imp.data.media)if(e.look==='todo'){const lane=e.type==='tv'?'tv':(e.type==='book'||e.type==='comic')?'ol':(e.type==='film'&&cfg.tmdb)?'tmdb':'wiki';(lanes[lane]=lanes[lane]||[]).push(e)}
+  const work=async(queue)=>{while(queue.length&&view.imp===imp&&!imp.stop){const e=queue.shift();if(e.look!=='todo')continue;e.look='busy';
+      try{e.results=(await search(e.type,e.q)).slice(0,6);const b=bestMatch(e.q,e.results);e.pick=b.i;e.flag=b.flag;e.look='done'}
+      catch(err){e.look=navigator.onLine?'failed':'todo';e.flag=true;if(!navigator.onLine){imp.stop=true}}
+      patchImportRow(e);await new Promise(r=>setTimeout(r,e.type==='tv'?550:250))}};
+  await Promise.all(Object.values(lanes).flatMap(q=>[work(q),work(q)]));imp.running=false;imp.stop=false;if(view.imp===imp&&location.hash==='#import')renderAll()}
+function importCounts(){const m=view.imp.data.media;return {total:m.filter(e=>e.look!=='skip').length,done:m.filter(e=>e.look==='done'||e.look==='failed').length,check:m.filter(e=>e.flag&&e.look!=='skip').length}}
+function impRow(e){const r=e.pick>=0?e.results[e.pick]:null;const ctx=[stLabel(e.type,e.status),...e.lists,e.plan?fmtMonth(e.plan):'',e.rel?'UK '+fmtD(e.rel):'',e.date?fmtD(e.date):'',e.venue||'',e.dir||''].filter(Boolean).join(' · ');
+  const right=e.look==='skip'?'<span class="small muted">Added as typed</span>':e.look==='todo'||e.look==='busy'?'<span class="small muted">Looking…</span>':
+    `<button class="btn sm" data-act="ichange" data-k="${e.k}">${view.imp.open===e.k?'Close':'Change'}</button>`;
+  return `<div class="li irow ${e.flag&&e.look!=='skip'?'iflag':''}" data-k="${e.k}" style="flex-wrap:wrap"><span style="width:40px;flex:none">${poster({type:e.type,img:r&&r.img,title:e.typed})}</span>
+    <span class="grow"><b>${esc(e.typed)}</b>${e.flag&&e.look!=='skip'&&e.look!=='busy'&&e.look!=='todo'?' <span class="badge w">Check</span>':''}<div class="meta">${r?'→ '+esc(r.title)+(r.sub?' · '+esc(r.sub):''):e.look==='done'||e.look==='failed'?'No match: will be added as typed':''}</div><div class="meta">${esc(TYPES[e.type].one)} · ${esc(ctx)}</div></span>${right}
+    ${view.imp.open===e.k?`<div style="flex-basis:100%;display:grid;gap:4px;padding-top:8px">${e.results.map((x,n)=>`<button class="res" data-act="ipick" data-k="${e.k}" data-r="${n}" ${n===e.pick?'aria-pressed="true" style="background:var(--accbg)"':''}>${poster({type:e.type,img:x.img,title:x.title})}<span><b>${esc(x.title)}</b><div class="small muted">${esc(x.sub||'')}</div></span></button>`).join('')}
+      <button class="res" data-act="ipick" data-k="${e.k}" data-r="-1" ${e.pick<0?'style="background:var(--accbg)"':''}><span class="poster" style="--t:var(--${e.type});width:46px"><span class="ph">Aa</span></span><span><b>Keep "${esc(e.typed)}" as typed</b><div class="small muted">No cover; you can look it up later</div></span></button>
+      <form class="form isearch" data-k="${e.k}"><input type="search" name="q" value="${esc(e.q)}" aria-label="Search again"><button class="btn sm">Search</button></form></div>`:''}</div>`}
+function patchImportRow(e){const el=document.querySelector(`.irow[data-k="${e.k}"]`);if(el&&!el.contains(document.activeElement))el.outerHTML=impRow(e);const c=importCounts(),p=$('#iprog');if(p){p.querySelector('i').style.width=(c.total?Math.round(c.done/c.total*100):100)+'%';$('#iprogt').textContent=c.done<c.total?`Finding covers and details: ${c.done} of ${c.total}`:`Done: ${c.check} to check`;}}
+function vImport(){const imp=view.imp;if(!imp)return `<div class="empty">Nothing to review. Paste your note on the <a href="#setup">Setup</a> page.</div>`;const d=imp.data,c=importCounts();
+  const byType=Object.keys(TYPES).map(t=>[t,d.media.filter(e=>e.type===t)]).filter(x=>x[1].length);
+  const f=imp.filter||'all';const rows=d.media.filter(e=>f==='all'?true:f==='check'?e.flag&&e.look!=='skip':e.type===f);
+  const listNames=[...new Set(d.media.flatMap(e=>e.lists.map(l=>TYPES[e.type].name+': '+l)))];
+  return `<div class="head"><h1>Review import</h1></div>
+  <div class="panel" style="display:grid;gap:6px;margin-bottom:16px"><b>From your note</b>
+    <div class="small">${d.tasks.length} open admin tasks in ${d.cats.length} categories${d.tasks.some(t=>t.subs.length)?` (with steps)`:''} · ${d.friends.length} friends · ${d.groups.length} groups · ${byType.map(([t,a])=>`${a.length} ${esc(TYPES[t].name.toLowerCase())}`).join(' · ')}</div>
+    ${listNames.length?`<div class="small muted">New lists: ${esc(listNames.join(', '))}</div>`:''}${d.venues.length?`<div class="small muted">Venues: ${esc(d.venues.map(v=>v.name).join(', '))}</div>`:''}
+    <div class="small muted">Left out: ${d.skipped.done} finished admin tasks${d.skipped.secrets?`, ${d.skipped.secrets} line${d.skipped.secrets>1?'s':''} that look${d.skipped.secrets>1?'':'s'} like a password or key`:''}${d.skipped.dupes?`, ${d.skipped.dupes} duplicate${d.skipped.dupes>1?'s':''}`:''}.</div>
+    <details><summary class="small" style="cursor:pointer">Admin tasks and friends</summary><div class="small" style="padding-top:6px">${d.cats.map(cn=>`<b>${esc(cn)}</b>: ${esc(d.tasks.filter(t=>t.cat===cn).map(t=>t.text+(t.subs.length?` (${t.subs.length} steps)`:'')).join('; '))}`).join('<br>')}${d.tasks.some(t=>!t.cat)?`<br><b>No category</b>: ${esc(d.tasks.filter(t=>!t.cat).map(t=>t.text).join('; '))}`:''}<br><br><b>Friends</b>: ${esc(d.friends.map(x=>x.name+(x.date?' ('+fmtD(x.date)+')':'')).join(', '))}<br><b>Groups</b>: ${esc(d.groups.map(x=>x.name+(x.date?' ('+fmtD(x.date)+')':'')).join(', '))}</div></details></div>
+  <div class="panel" style="margin-bottom:14px"><div class="small" id="iprogt">${c.done<c.total?`Finding covers and details: ${c.done} of ${c.total}`:`Done: ${c.check} to check`}</div><div class="progress" id="iprog" style="margin-top:6px"><i style="width:${c.total?Math.round(c.done/c.total*100):100}%"></i></div>
+    <p class="small muted" style="margin:8px 0 0">Rows marked <span class="badge w">Check</span> may have matched the wrong thing. Tap <b>Change</b> to pick another result or keep your own wording. Theatre and exhibitions are added as typed.</p></div>
+  <div class="chips sx" role="group" aria-label="Show">${[['check',`Needs a look`,c.check],['all','Everything',d.media.length],...byType.map(([t,a])=>[t,TYPES[t].name,a.length])].map(([k,n,x])=>`<button class="chip" data-act="ifilter" data-f="${k}" aria-pressed="${f===k}">${esc(n)}<span>${x}</span></button>`).join('')}</div>
+  <div class="list" style="margin-bottom:90px">${rows.map(impRow).join('')||'<div class="li muted">Nothing here.</div>'}</div>
+  <div class="ibar"><button class="btn" data-act="icancel">Cancel</button><button class="btn pri" data-act="icommit">Import everything</button></div>`}
+function commitImport(){const d=view.imp.data;view.imp.stop=true;const created=[];const t0=now();
+  const byName=(coll,name,extra)=>Object.values(S[coll]).find(x=>norm(x.name)===norm(name)&&(!extra||extra(x)));
+  /* categories and tasks, in your note's order */
+  const catId={};d.cats.forEach((cn,n)=>{const ex=byName('tcats',cn);if(ex)catId[cn]=ex.id;else{const id=uid();S.tcats[id]={id,name:cn,added:t0+n,ord:t0+n,u:t0};catId[cn]=id}});
+  let base=topOrd(Object.values(S.tasks))-10*d.tasks.length;
+  d.tasks.forEach((t,n)=>{const id=uid();S.tasks[id]={id,text:t.text,due:'',done:false,added:t0+n,cat:t.cat?catId[t.cat]:'',subs:t.subs.map(x=>({id:uid(),text:x,done:false})),ord:base+n*10,u:t0}});
+  /* groups and friends */
+  for(const g of d.groups){let ex=byName('groups',g.name);if(!ex){ex={id:uid(),name:g.name,last:'',log:[]};S.groups[ex.id]=ex}if(g.date)mergeDates(ex,[g.date]);ex.u=t0}
+  for(const f of d.friends){let ex=byName('friends',f.name);if(!ex){ex={id:uid(),name:f.name,last:'',log:[],every:0,groups:[]};S.friends[ex.id]=ex}if(f.date)mergeDates(ex,[f.date]);ex.u=t0}
+  for(const v of d.venues)if(!byName('venues',v.name,x=>x.kind===v.kind)){const id=uid();S.venues[id]={id,name:v.name,kind:v.kind,link:'',u:t0}}
+  /* lists, then things on your shelves */
+  const listId=(type,name)=>{const ex=Object.values(S.lists).find(l=>l.type===type&&norm(l.name)===norm(name));if(ex)return ex.id;const id=uid();S.lists[id]={id,name,type,u:t0};return id};
+  const tk=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();const exists=new Set(items().map(i=>i.type+'|'+tk(i.title)));const perType={};let skippedExisting=0;
+  for(const e of d.media){const r=e.pick>=0?e.results[e.pick]:null;const title=r?r.title+(e.qual?` (${e.qual})`:''):e.typed;
+    if(exists.has(e.type+'|'+tk(title))||exists.has(e.type+'|'+tk(e.typed))){skippedExisting++;continue}exists.add(e.type+'|'+tk(title));
+    const n=(perType[e.type]=(perType[e.type]||0)+1);
+    const it={id:uid(),type:e.type,title,sub:r?r.sub||'':'',img:r?r.img||'':'',status:e.status,lists:e.lists.map(l=>listId(e.type,l)),ext:r?{...r.ext}:{},added:t0+n,u:t0};
+    for(const k of ['plan','rel','date','end','opens','venue','dir','notes'])if(e[k])it[k]=e[k];
+    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year}
+    if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
+    it.ord=n*10-1e6;S.items[it.id]=it;created.push(it)}
+  persist();applyFeeds();view.imp=null;location.hash='home';
+  toast(`Imported ${created.length} things, ${d.tasks.length} tasks and ${d.friends.length} friends${skippedExisting?` (${skippedExisting} already here)`:''}`);
+  /* fetch episode lists, directors and UK dates in the background */
+  const q=created.filter(it=>(it.type==='tv'&&it.ext.tvmaze)||(it.ext.wd&&['film','book','comic','game'].includes(it.type))||(it.type==='film'&&cfg.tmdb&&it.ext.tmdb));
+  const w=async()=>{while(q.length){if(!navigator.onLine)return;const it=q.shift();if(!S.items[it.id])continue;await enrich(S.items[it.id],true);await new Promise(r=>setTimeout(r,it.type==='tv'?600:250))}};w();w()}
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id,it=id&&S.items[id];
@@ -519,7 +842,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'status':setStatus(it,b.dataset.s);break;
   case'rate':it.rating=it.rating==+b.dataset.n?0:+b.dataset.n;put('items',it);break;
   case'st':view.st[b.dataset.t]=b.dataset.s;renderAll();break;
-  case'tlsel':view.tl[b.dataset.t]=b.dataset.l||null;view.newtl=null;renderAll();break;
+  case'tlsel':view.reorder=null;view.tl[b.dataset.t]=b.dataset.l||null;view.newtl=null;renderAll();break;
   case'newtl':view.newtl=b.dataset.t;renderAll();{const i=$('#newtl input');if(i)i.focus()}break;
   case'tlgo':view.tl[b.dataset.t]=b.dataset.l;break;
   case'doneall':view.doneAll[b.dataset.t]=1;renderAll();break;
@@ -547,11 +870,28 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'gsel':view.grp=id||null;view.newgrp=false;view.fexp=null;renderAll();break;
   case'newgrp':view.newgrp=true;renderAll();{const i=$('#newgroup input');if(i)i.focus()}break;
   case'gsaw':logGroup(id,today());break;
-  case'fgrp':{const f=S.friends[id],gs=new Set(f.groups||[]);gs.has(b.dataset.g)?gs.delete(b.dataset.g):gs.add(b.dataset.g);f.groups=[...gs];put('friends',f);break}
+  case'fgrp':{const f=S.friends[id],gs=new Set(f.groups||[]),gid=b.dataset.g;if(gs.has(gid))gs.delete(gid);else{gs.add(gid);const g=S.groups[gid];if(g)mergeDates(f,g.log||[g.last])}f.groups=[...gs];put('friends',f);break}
   case'grename':inlineRename(b,S.groups[id],'groups');break;
   case'gdel':{if(b.dataset.armed){for(const f of members(id)){f.groups=f.groups.filter(x=>x!==id);f.u=now()}view.grp=null;removeRec('groups',id)}else{b.dataset.armed=1;b.textContent='Tap again to delete (friends are kept)'}break}
   case'tdone':{const t=S.tasks[id];t.done=!t.done;put('tasks',t);break}
-  case'tdel':removeRec('tasks',id);break;
+  case'tdel':view.texp=null;removeRec('tasks',id);break;
+  case'sdone':{const t=S.tasks[id];t.subs=(t.subs||[]).map(x=>x.id===b.dataset.s?{...x,done:!x.done}:x);put('tasks',t);break}
+  case'sdel':{const t=S.tasks[id];t.subs=(t.subs||[]).filter(x=>x.id!==b.dataset.s);put('tasks',t);break}
+  case'texp':view.texp=view.texp===id?null:id;renderAll();break;
+  case'tcsel':e.preventDefault();view.tcat=id||null;view.newtcat=false;view.reorder=null;renderAll();break;
+  case'newtcat':view.newtcat=true;renderAll();{const i=$('#newtcat input');if(i)i.focus()}break;
+  case'tcren':inlineRename(b,S.tcats[id],'tcats');break;
+  case'tcdel':{if(b.dataset.armed){for(const t of Object.values(S.tasks))if(t.cat===id){t.cat='';t.u=now()}view.tcat=null;removeRec('tcats',id)}else{b.dataset.armed=1;b.textContent='Tap again (tasks are kept)'}break}
+  case'ifilter':view.imp.filter=b.dataset.f;view.imp.open=null;renderAll();break;
+  case'ichange':view.imp.open=view.imp.open===+b.dataset.k?null:+b.dataset.k;renderAll();break;
+  case'ipick':{const e=view.imp.data.media[+b.dataset.k];e.pick=+b.dataset.r;e.flag=false;view.imp.open=null;renderAll();break}
+  case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
+  case'icommit':commitImport();break;
+  case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
+  case'vdel':removeRec('venues',id);break;
+  case'reorder':view.reorder=b.dataset.ctx||null;renderAll();break;
+  case'mv':{const row=b.closest('.ro'),box=row.parentNode,sib=b.dataset.d==='-1'?row.previousElementSibling:row.nextElementSibling;if(!sib)break;
+    b.dataset.d==='-1'?box.insertBefore(row,sib):box.insertBefore(sib,row);applyOrder(box.dataset.coll,box.dataset.ctx,[...box.children].map(x=>x.dataset.id),row.dataset.id);break}
   case'tclear':for(const t of Object.values(S.tasks))if(t.done){delete S.tasks[t.id];S.del[t.id]=now()}persist();renderAll();break;
   case'syncnow':sync();break;
   case'unlink':delete cfg.token;delete cfg.gist;saveCfg();renderAll();break;
@@ -560,6 +900,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 function inlineRename(b,l,coll='lists'){const inp=document.createElement('input');inp.type='text';inp.value=l.name;inp.style.maxWidth='280px';b.replaceWith(inp);inp.focus();inp.select();
   const done=()=>{const v=inp.value.trim();if(v&&v!==l.name){l.name=v;put(coll,l)}else renderAll()};inp.addEventListener('blur',done);inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur()})}
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')closeSheet()});
+document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.act==='vopen')view.vopen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.sheet)closeSheet()});
 $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
   if(r==='friends'||r==='admin'){const f=document.querySelector('#newfriend input,#newtask input');if(f){f.focus();f.scrollIntoView({block:'center'})}return}
@@ -568,38 +909,55 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
 document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
-  if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.type==='number')v=v===''?0:Math.max(0,+v);
+  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;put('items',it);return}
+  if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
     it[t.dataset.set]=v;if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
   if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
-  if(t.dataset.fset){const f=S.friends[t.dataset.id];let v=t.value;if(t.dataset.fset==='every')v=+v;f[t.dataset.fset]=v;if(t.dataset.fset==='last'&&v)f.log=[...new Set([...(f.log||[]),v])].sort();put('friends',f)}
+  if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
+  if(t.dataset.tset){const k=S.tasks[t.dataset.id];if(!k)return;const v=t.value;if(t.dataset.tset==='text'&&!v.trim())return;if((k[t.dataset.tset]||'')===v)return;k[t.dataset.tset]=v;put('tasks',k);return}
+  if(t.dataset.fset){const f=S.friends[t.dataset.id];let v=t.value;if(t.dataset.fset==='last'&&v===(f.last||''))return;if(t.dataset.fset==='every')v=+v;f[t.dataset.fset]=v;if(t.dataset.fset==='last'&&v)f.log=[...new Set([...(f.log||[]),v])].sort();put('friends',f)}
   if(t.id==='restore'&&t.files[0]){t.files[0].text().then(x=>{S=merge(S,normalize(JSON.parse(x)));persist();renderAll();toast('Backup merged in')}).catch(()=>toast('That file could not be read'))}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=new FormData(f);
+  if(f.classList.contains('subadd')){const t=S.tasks[f.dataset.id],n=String(d.get('n')).trim();if(t&&n){t.subs=[...(t.subs||[]),{id:uid(),text:n,done:false}];put('tasks',t);setTimeout(()=>{const i=document.querySelector(`.subadd[data-id="${t.id}"] input`);i&&i.focus()},0)}return}
+  if(f.classList.contains('vadd')){const n=String(d.get('n')).trim();if(n&&!Object.values(S.venues).some(v=>norm(v.name)===norm(n)&&v.kind===f.dataset.kind)){view.vopen=true;put('venues',{id:uid(),name:n,kind:f.dataset.kind,link:''})}return}
   if(f.id==='af'){runSearch();return}
   if(f.id==='newlist'){const n=String(d.get('n')).trim(),t=String(d.get('t')||'');if(n){const id=uid();put('lists',{id,name:n,type:TYPES[t]?t:''});location.hash='list-'+id}return}
   if(f.id==='newtl'){const n=String(d.get('n')).trim(),t=view.newtl;if(n&&t){const id=uid();view.newtl=null;view.tl[t]=id;put('lists',{id,name:n,type:t})}return}
-  if(f.id==='newfriend'){const n=String(d.get('n')).trim(),dt=d.get('d');if(n){put('friends',{id:uid(),name:n,last:dt||'',log:dt?[dt]:[],every:0,groups:view.grp&&S.groups[view.grp]?[view.grp]:[]})}return}
+  if(f.id==='newfriend'){const n=String(d.get('n')).trim(),dt=d.get('d');if(n){const g=view.grp&&S.groups[view.grp];const fr={id:uid(),name:n,last:'',log:[],every:0,groups:g?[g.id]:[]};mergeDates(fr,[dt,...(g?(g.log||[g.last]):[])]);put('friends',fr)}return}
+  if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:now()})}return}
   if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;put('groups',{id,name:n,last:'',log:[]})}return}
-  if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now()});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
+  if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){const cat=view.tcat&&S.tcats[view.tcat]?view.tcat:String(d.get('c')||'');put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now(),cat,ord:topOrd(Object.values(S.tasks).filter(t=>t.cat===cat))});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
   if(f.id==='connect'){const m=$('#cmsg');m.textContent='Connecting…';try{m.textContent=await connect(String(d.get('t')));renderAll()}catch(err){delete cfg.token;saveCfg();m.textContent='Could not connect: '+err.message}return}
-  if(f.id==='imp'){const type=d.get('t'),st=d.get('s'),look=d.get('look');let n=0;
-    for(let line of String(d.get('x')).split(/\r?\n/)){let done=false;line=line.trim();if(!line)continue;
-      const m=line.match(/^(?:[-*•◦]\s*)?(\[( |x|X)\]|☐|☑|✓|✔|✅|◯|○)?\s*(.*)$/);if(m){done=/x|X|☑|✓|✔|✅/.test(m[1]||'');line=m[3].trim()}if(!line)continue;
-      if(type==='friends')put('friends',{id:uid(),name:line,last:'',log:[],every:0},true);
-      else if(type==='tasks')put('tasks',{id:uid(),text:line,done,due:'',added:now()},true);
-      else{const it={id:uid(),type,title:line,sub:'',img:'',status:done?'done':st,lists:[],ext:{},added:now()};put('items',it,true);if(look&&navigator.onLine)setTimeout(()=>autoLook(it),n*700)}n++}
-    toast('Imported '+n);f.reset();renderAll()}});
-async function autoLook(it){try{const r=(await search(it.type,it.title))[0];if(!r)return;const t=S.items[it.id];if(!t)return;t.img=r.img||'';t.sub=r.sub||'';t.ext={...r.ext};if(r.pages)t.pages=r.pages;if(r.year)t.year=r.year;await enrich(t)}catch{}}
+  if(f.id==='impnote'){const x=String(d.get('x')||'');if(!x.trim())return;const data=parseNote(x);if(!data.media.length&&!data.tasks.length&&!data.friends.length&&!data.groups.length){toast("Couldn't find any headings or items in that");return}
+    view.imp={data,filter:'all',open:null};location.hash='import';setTimeout(runLookups,50);return}
+  if(f.classList.contains('isearch')){const e=view.imp&&view.imp.data.media[+f.dataset.k];if(!e)return;const q=String(d.get('q')||'').trim();if(!q)return;e.q=q;
+    try{e.results=(await search(e.type,q)).slice(0,6);const bm=bestMatch(q,e.results);e.pick=bm.i;e.flag=false;e.look='done'}catch(err){toast(navigator.onLine?'Search failed':"You're offline")}renderAll();return}});
+async function autoLook(it){try{const r=(await search(it.type,it.title))[0];if(!r)return;const t=S.items[it.id];if(!t)return;t.img=r.img||'';t.sub=r.sub||'';t.ext={...r.ext};if(r.pages)t.pages=r.pages;if(r.year)t.year=r.year;await enrich(t,true)}catch{}}
+/* drag the ≡ handle to reorder (mouse and touch) */
+let drag=null;
+document.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g)return;const row=g.closest('.ro');e.preventDefault();
+  drag={row,box:row.parentNode,id:row.dataset.id};row.classList.add('dragging');try{g.setPointerCapture(e.pointerId)}catch{}});
+document.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();const y=e.clientY;
+  const rows=[...drag.box.children].filter(r=>r!==drag.row);const before=rows.find(r=>{const b=r.getBoundingClientRect();return y<b.top+b.height/2});
+  if(before){if(before!==drag.row.nextElementSibling)drag.box.insertBefore(drag.row,before)}else if(drag.box.lastElementChild!==drag.row)drag.box.appendChild(drag.row);
+  if(y<90)scrollBy(0,-14);else if(y>innerHeight-90)scrollBy(0,14)},{passive:false});
+function endDrag(){if(!drag)return;const d=drag;drag=null;d.row.classList.remove('dragging');applyOrder(d.box.dataset.coll,d.box.dataset.ctx,[...d.box.children].map(x=>x.dataset.id),d.id)}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+/* iOS sometimes fires only blur for date pickers: catch dates that changed without a change event */
+document.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date')return;
+  if(t.dataset.fset==='last'){const f=S.friends[t.dataset.id];if(f&&t.value&&t.value!==(f.last||''))t.dispatchEvent(new Event('change',{bubbles:true}))}
+  else if(t.dataset.gset&&t.value)t.dispatchEvent(new Event('change',{bubbles:true}))});
 let toastT;function toast(msg,undo,open){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span>${undo?'<button id="tu">Undo</button>':''}${open?'<button id="to">Open</button>':''}</div>`;
   if(undo)$('#tu').onclick=()=>{box.innerHTML='';undo()};if(open)$('#to').onclick=()=>{box.innerHTML='';open()};toastT=setTimeout(()=>box.innerHTML='',undo?6000:3000)}
-addEventListener('hashchange',()=>{const r=location.hash.slice(1);if(TYPES[r])view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
+addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(TYPES[r])view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
 
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
 applyFeeds();renderAll();loadFeeds();sync();
 /* refresh episode lists for shows in progress, at most every 2 days */
-setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);put('items',it,true)}catch{}}renderAll()},4000);
+setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__shelf={get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
 }
