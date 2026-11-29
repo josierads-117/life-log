@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17181c">
+<meta name="lifelog-build" content="__BUILD__">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Life Log">
@@ -403,6 +404,17 @@ async function loadIssues(it){const id=it.ext.cv;let off=0,all=[];
   it.iss=all.map(x=>[x.id,String(x.issue_number||''),x.name||'',x.store_date||x.cover_date||'']).sort((a,b)=>num(a[1])-num(b[1])||String(a[3]).localeCompare(String(b[3])));it.issAt=now();it.seenI=it.seenI||{}}
 function issInfo(it){const t=today(),iss=it.iss||[],seen=it.seenI||{};const out=iss.filter(e=>!e[3]||e[3]<=t);const readN=iss.filter(e=>seen[e[0]]).length;const next=out.find(e=>!seen[e[0]]);return {total:iss.length,out:out.length,readN,next}}
 function markNextIssue(it){const i=issInfo(it);if(!i.next)return;it.seenI={...(it.seenI||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';put('items',it);toast('Read #'+i.next[1])}
+/* Games: Giant Bomb (JSONP, box art) or RAWG (fetch), each with your own free key */
+async function gbSearch(q){if(!cfg.gb)throw new Error('No Giant Bomb key');
+  const d=await jsonp(`https://www.giantbomb.com/api/search/?api_key=${enc(cfg.gb.trim())}&resources=game&limit=12&query=${enc(q)}&field_list=guid,name,original_release_date,expected_release_year,expected_release_month,expected_release_day,platforms,image,site_detail_url`);
+  if(d.status_code!==1)throw new Error(d.error||'Giant Bomb error');
+  return (d.results||[]).map(g=>{const exp=g.expected_release_year?[g.expected_release_year,g.expected_release_month&&pad(g.expected_release_month),g.expected_release_day&&pad(g.expected_release_day)].filter(Boolean).join('-'):'';
+    const first=(g.original_release_date||'').slice(0,10)||exp;const plats=(g.platforms||[]).map(p=>p.abbreviation||p.name).slice(0,4).join(', ');
+    return {title:g.name,first,rel:first&&first>today()?first:'',sub:[first.slice(0,4),plats].filter(Boolean).join(' · '),img:g.image&&(g.image.medium_url||g.image.super_url||g.image.original_url)||'',ext:{gb:g.guid,gbUrl:g.site_detail_url}}})}
+async function rawgSearch(q){if(!cfg.rawg)throw new Error('No RAWG key');
+  const j=await getJSON(`https://api.rawg.io/api/games?key=${enc(cfg.rawg.trim())}&search=${enc(q)}&page_size=12`);
+  return (j.results||[]).map(g=>{const first=g.released||'';const plats=(g.platforms||[]).map(p=>p.platform&&p.platform.name).filter(Boolean).slice(0,4).join(', ');
+    return {title:g.name,first,rel:first&&first>today()?first:'',sub:[first.slice(0,4),plats].filter(Boolean).join(' · '),img:g.background_image||'',ext:{rawg:g.id,rawgUrl:`https://rawg.io/games/${g.slug}`}}})}
 async function search(type,q){
   if(type==='tv'){const j=await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q));
     return j.slice(0,12).map(({show:s})=>({first:s.premiered||'',title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
@@ -413,6 +425,8 @@ async function search(type,q){
     gb=gb||[];for(const x of r){const g=gb.find(g=>norm(g.title)===norm(x.title)&&(!x.author||!g.author||norm(g.author).split(' ').pop()===norm(x.author).split(' ').pop()));if(g){if(g.img)x.img=g.img;if(!x.pages&&g.pages)x.pages=g.pages;if(!x.ext.isbn&&g.isbn)x.ext.isbn=g.isbn}}
     for(const g of gb)if(r.length<12&&!r.some(x=>norm(x.title)===norm(g.title)))r.push(g);
     if(type==='comic'&&r.length<4)return r.concat(await wikiSearch(q,type));return r}
+  if(type==='game'&&cfg.gb)return gbSearch(q);
+  if(type==='game'&&cfg.rawg)return rawgSearch(q);
   if(type==='film'&&cfg.tmdb){const k=cfg.tmdb.trim();const bearer=k.length>40;
     const j=await getJSON(`https://api.themoviedb.org/3/search/movie?query=${enc(q)}${bearer?'':'&api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});
     return (j.results||[]).slice(0,12).map(m=>({first:m.release_date||'',title:m.title,year:(m.release_date||'').slice(0,4),sub:(m.release_date||'').slice(0,4),img:m.poster_path?'https://image.tmdb.org/t/p/w342'+m.poster_path:'',ext:{tmdb:m.id}}))}
@@ -462,6 +476,7 @@ function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(it.type==='comic'){L.push(['League of Comic Geeks',safeUrl(e.locg)||`https://leagueofcomicgeeks.com/search?keyword=${q}`]);if(safeUrl(e.cvUrl))L.push(['Comic Vine',e.cvUrl])}
   if(it.type==='tv'&&e.tvmaze)L.push(['TVmaze',`https://www.tvmaze.com/shows/${enc(e.tvmaze)}`]);
   if(e.imdb)L.push(['IMDb',`https://www.imdb.com/title/${enc(e.imdb)}/`]);
+  if(it.type==='game'){L.push(['Backloggd',`https://backloggd.com/search/games/${q}/`]);if(safeUrl(e.gbUrl))L.push(['Giant Bomb',e.gbUrl]);if(safeUrl(e.rawgUrl))L.push(['RAWG',e.rawgUrl])}
   if(e.wp)L.push(['Wikipedia',`https://en.wikipedia.org/wiki/${enc(e.wp.replace(/ /g,'_'))}`]);
   return L}
 
@@ -480,6 +495,7 @@ function subline(it){
   if(it.type==='theatre')return [it.date?fmtD(it.date)+(it.end?'–'+fmtD(it.end):''):(it.status==='done'&&it.doneDate?fmtDate(it.doneDate):''),it.venue].filter(Boolean).join(' · ')||it.sub||'';
   if(it.type==='exhibition')return [live&&isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):'',live&&it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?(live?'Closes ':'')+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
   if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
+  if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
   if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
   if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir].filter(Boolean).join(' · ');
@@ -490,7 +506,7 @@ function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
-  for(const k of ['pages','page','year','doneDate','rating','first'])if(r[k])it[k]=r[k];if(it.status==='done'&&!it.doneDate)it.doneDate=today();
+  for(const k of ['pages','page','year','doneDate','rating','first'])if(r[k])it[k]=r[k];if(type==='game'&&r.rel)it.rel=r.rel;if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
   it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
   put('items',it);applyFeeds();if(type==='comic')applyLocg();enrich(it);return it}
@@ -548,6 +564,7 @@ function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').g
   for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
     if(i.type==='theatre'&&soon(i.date))out.push([i,(i.status==='doing'?'Booked for ':'')+fmtD(i.date),i.date]);
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
+    else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
     else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit),i.visit]);
     else if(i.type==='tv'){
       if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
@@ -576,14 +593,14 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
   const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'custom');const ro=view.reorder==='tab:'+type+':'+(sel||'');
-  const releasing=(type==='film'||type==='tv')?all.filter(i=>(i.status==='want'||i.status==='hold')&&relOf(i)&&isFuture(relOf(i))):[];const relSet=new Set(releasing.map(i=>i.id));
+  const releasing=(type==='film'||type==='tv'||type==='game')?all.filter(i=>(i.status==='want'||i.status==='hold')&&relOf(i)&&isFuture(relOf(i))):[];const relSet=new Set(releasing.map(i=>i.id));
   const groupsOf=(s,a)=>{if(type==='book'&&s==='want'&&(mode==='custom'||mode==='smart')&&a.some(i=>i.plan)){const ms=[...new Set(a.map(i=>i.plan).filter(Boolean))].sort();return [...ms.map(m=>[fmtMonth(m),a.filter(i=>i.plan===m)]),['Later',a.filter(i=>!i.plan)]].filter(g=>g[1].length)}
     if(mode==='director'){const ds=[...new Set(a.map(i=>i.dir||''))].sort((x,y)=>(!x)-(!y)||x.localeCompare(y));return ds.map(d=>[d||'Director not known',a.filter(i=>(i.dir||'')===d)])}
     return [[null,a]]};
   const blockOf=(a)=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i)).join('')}</div>`;
   const sec=s=>{let a=sortItems(all.filter(i=>i.status===s&&!relSet.has(i.id)),s,mode,ctx);if(!a.length)return '';const lim=!ro&&s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18&&mode!=='director';const shown=lim?a.slice(0,18):a;
     return `<section><h3>${esc(stLabel(type,s))} <small>${a.length}</small></h3>${groupsOf(s,shown).map(([g,x])=>(g?`<h4 class="sub">${esc(g)} <small>${x.length}</small></h4>`:'')+blockOf(x)).join('')}${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
-  const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Upcoming <small>${releasing.length} · UK dates</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
+  const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Upcoming <small>${releasing.length} · ${type==='game'?'release dates':'UK dates'}</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
   const order=st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st];const body=order.map(k=>(k==='want'?relSec:'')+sec(k)).join('')+(order.includes('want')?'':relSec);
   const venueRow=vkind&&vs.length?`<div class="chips sx" role="group" aria-label="Venues"><button class="chip" data-act="vsel" data-t="${type}" data-v="" aria-pressed="${!vsel}">All venues</button>${vs.map(v=>`<button class="chip" data-act="vsel" data-t="${type}" data-v="${esc(v.name)}" aria-pressed="${norm(vsel)===norm(v.name)}">${esc(v.name)}<span>${items().filter(i=>i.type===type&&norm(i.venue)===norm(v.name)).length}</span></button>`).join('')}</div>`:'';
   const venuePanel=vkind?venuesPanel(vkind,vs):'';
@@ -680,6 +697,8 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <section class="panel"><h3>Comics</h3><p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
   <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
+  <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Add a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is used. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
+  <form id="gamekeys" style="display:grid;gap:8px"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
   <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
   <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
@@ -752,6 +771,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
 const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 function itemFields(it){const f=[];
+  if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
   if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`);
   if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`);
@@ -771,7 +791,7 @@ async function loadCovers(it){const s=view.sheet;const seen=new Set(),list=[];co
       for(const x of g)add(x.img,'Google Books');for(const d of o.docs||[])if(d.cover_i)add(`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`,'Open Library');
       const gr=feeds&&feeds.goodreads?[...(feeds.goodreads.reading||[]),...(feeds.goodreads.toread||[]),...(feeds.goodreads.read||[])].find(b=>norm(b.title)===norm(it.title)):null;if(gr&&gr.img)add(gr.img,'Goodreads')}
     if(it.type==='comic'&&cfg.cv){for(const x of await cvSearch(it.title).catch(()=>[]))add(x.img,'Comic Vine')}
-    if(['film','tv','game','theatre','exhibition'].includes(it.type)){for(const x of await search(it.type,it.title))add(x.img,it.type==='tv'?'TVmaze':cfg.tmdb&&it.type==='film'?'TMDB':'Wikipedia')}
+    if(['film','tv','game','theatre','exhibition'].includes(it.type)){for(const x of await search(it.type,it.title))add(x.img,it.type==='tv'?'TVmaze':cfg.tmdb&&it.type==='film'?'TMDB':it.type==='game'&&cfg.gb?'Giant Bomb':it.type==='game'&&cfg.rawg?'RAWG':'Wikipedia')}
   }catch(e){s.err=navigator.onLine?'Could not load covers just now.':"You're offline."}
   if(view.sheet===s){s.list=list;s.loading=false;renderSheet()}}
 function addSheet(){const s=view.sheet;
@@ -923,7 +943,7 @@ function commitImport(){const d=view.imp.data;view.imp.stop=true;const created=[
     const n=(perType[e.type]=(perType[e.type]||0)+1);
     const it={id:uid(),type:e.type,title,sub:r?r.sub||'':'',img:r?r.img||'':'',status:e.status,lists:e.lists.map(l=>listId(e.type,l)),ext:r?{...r.ext}:{},added:t0+n,u:t0};
     for(const k of ['plan','rel','date','end','opens','venue','dir','notes'])if(e[k])it[k]=e[k];
-    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year;if(r.first)it.first=r.first}
+    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year;if(r.first)it.first=r.first;if(e.type==='game'&&r.rel&&!it.rel)it.rel=r.rel}
     if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
     it.ord=n*10-1e6;S.items[it.id]=it;created.push(it)}
   persist();applyFeeds();view.imp=null;location.hash='home';
@@ -942,6 +962,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'close':closeSheet();break;
   case'next':markNext(it);break;
   case'nexti':markNextIssue(it);break;
+  case'gametest':{const m=$('#gamemsg');m.textContent='Testing…';const tests=[];if(cfg.gb)tests.push(['Giant Bomb',gbSearch]);if(cfg.rawg)tests.push(['RAWG',rawgSearch]);
+    Promise.all(tests.map(([n,fn])=>fn('Hades').then(r=>`${n}: working (${r.length} results for "Hades")`).catch(err=>`${n}: not working (${err.message})`))).then(x=>m.textContent=x.join(' · '));break}
   case'iss':{it.seenI={...(it.seenI||{})};const k=b.dataset.ep;if(it.seenI[k])delete it.seenI[k];else it.seenI[k]=1;if(it.status==='want')it.status='doing';put('items',it);break}
   case'issupto':{const idx=it.iss.findIndex(x=>String(x[0])===b.dataset.ep);it.seenI={...(it.seenI||{})};for(const x of it.iss.slice(0,idx+1))it.seenI[x[0]]=1;if(it.status==='want')it.status='doing';put('items',it);break}
   case'refiss':b.disabled=true;b.textContent='Loading…';loadIssues(it).then(()=>put('items',it)).catch(err=>{toast(err.message==='offline'?"You're offline":'Could not load issues: '+err.message);renderAll()});break;
@@ -1038,6 +1060,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:Math.max(0,...Object.values(S.tcats).map(c=>c.ord??0))+1000})}return}
   if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;const mx=Math.max(0,...Object.values(S.groups).map(g=>g.ord??0));put('groups',{id,name:n,last:'',log:[],ord:mx+1000})}return}
   if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){const cat=view.tcat&&S.tcats[view.tcat]?view.tcat:String(d.get('c')||'');put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now(),cat,ord:topOrd(Object.values(S.tasks).filter(t=>t.cat===cat))});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
+  if(f.id==='gamekeys'){cfg.gb=String(d.get('gb')||'').trim();cfg.rawg=String(d.get('rawg')||'').trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='cvkey'){cfg.cv=String(d.get('k')).trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
   if(f.id==='connect'){const m=$('#cmsg');m.textContent='Connecting…';try{m.textContent=await connect(String(d.get('t')));renderAll()}catch(err){delete cfg.token;saveCfg();m.textContent='Could not connect: '+err.message}return}
@@ -1065,6 +1088,18 @@ let toastT;function toast(msg,undo,open){const box=$('#toasts');clearTimeout(toa
   if(undo)$('#tu').onclick=()=>{box.innerHTML='';undo()};if(open)$('#to').onclick=()=>{box.innerHTML='';open()};toastT=setTimeout(()=>box.innerHTML='',undo?6000:3000)}
 addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(TYPES[r])view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
 
+/* ---------- staying up to date ----------
+   An old copy left open on another device can undo changes when it syncs, so every copy checks
+   for a newer published version when it's opened or brought to the front, and reloads itself. */
+const BUILD=(document.querySelector('meta[name=lifelog-build]')||{}).content||'';
+let lastUpdCheck=0,updWaiting=false;
+async function checkUpdate(force){const UNSTAMPED='__'+'BUILD__';if(!BUILD||BUILD===UNSTAMPED||!navigator.onLine)return;if(!force&&now()-lastUpdCheck<5*6e4)return;lastUpdCheck=now();
+  try{const r=await fetch('./?build='+now(),{cache:'no-store'});if(!r.ok)return;const m=(await r.text()).match(/name="lifelog-build" content="([^"]+)"/);
+    if(m&&m[1]!==BUILD&&m[1]!==UNSTAMPED){updWaiting=true;applyUpdate()}}catch{}}
+function applyUpdate(){if(!updWaiting)return;const busy=view.sheet||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  if(!busy){persist();location.reload()}else toast('A new version of Life Log is ready',null,()=>{persist();location.reload()})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+setInterval(()=>{if(!document.hidden)checkUpdate()},30*6e4);setTimeout(()=>checkUpdate(true),3000);
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
 applyFeeds();applyLocg();renderAll();loadFeeds();sync();
@@ -1072,7 +1107,7 @@ applyFeeds();applyLocg();renderAll();loadFeeds();sync();
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__shelf={get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
+window.__shelf={checkUpdate,get build(){return BUILD},get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
 }
 </script>
 </body>
