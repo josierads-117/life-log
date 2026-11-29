@@ -166,7 +166,7 @@ const TYPES={
   exhibition:{name:'Exhibitions',one:'exhibition',st:['Want to see','Booked','Seen','Missed']}
 };
 const ST=['want','doing','done','dropped'];
-const COLLS=['items','lists','friends','tasks','dis'];
+const COLLS=['items','lists','friends','tasks','dis','groups'];
 const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['lists','Lists'],['friends','Friends'],['admin','Admin']];
 const DATE_LABEL={theatre:'Performance date',exhibition:'Closes on'};
 
@@ -186,13 +186,13 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
 async function getJSON(url,opts={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(url,{...opts,signal:c.signal});if(!r.ok)throw new Error(r.status+' from '+new URL(url).host);return await r.json()}finally{clearTimeout(t)}}
 
 /* ---------- state ---------- */
-const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},del:{}});
+const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},del:{}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;for(const c of [...COLLS,'del'])if(o[c]&&typeof o[c]==='object')b[c]=o[c];return b}
 let S=normalize(ls.get('shelf.data',null));
 let cfg=ls.get('shelf.cfg',{});
 let feeds=ls.get('shelf.feeds',null);
 let seq=ls.get('shelf.seq',0),syncedSeq=ls.get('shelf.syncedSeq',0);
-const view={st:{},q:'',sheet:null,fexp:null,doneAll:{}};
+const view={st:{},q:'',sheet:null,fexp:null,doneAll:{},tl:{},newtl:null,grp:null,newgrp:false};
 const saveCfg=()=>ls.set('shelf.cfg',cfg);
 function persist(){ls.set('shelf.data',S);seq++;ls.set('shelf.seq',seq);scheduleSync()}
 function put(coll,rec,quiet){rec.u=now();S[coll][rec.id]=rec;persist();if(!quiet)renderAll()}
@@ -344,7 +344,22 @@ function quick(it){
   if(it.status==='doing'&&!(it.type==='tv'))return `<button class="qa" data-act="status" data-s="done" data-id="${esc(it.id)}">Finished</button>`;
   return ''}
 function card(it,tag){return `<div class="card"><button class="card" data-act="open" data-id="${esc(it.id)}" aria-label="${esc(it.title)}">${poster(it,tag)}<span class="t">${esc(it.title)}</span><span class="s">${esc(subline(it))}</span></button>${quick(it)}</div>`}
-function sortItems(a,st){return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
+const SORTS={smart:'Default order',added:'Recently added',updated:'Recently updated',title:'Title A–Z',year:'Release year, newest',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
+function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
+view.sort=ls.get('lifelog.sort',{});
+const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
+const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
+function sortBy(a,mode){const cmp={
+  added:(x,y)=>(y.added||0)-(x.added||0),updated:(x,y)=>(y.u||0)-(x.u||0),
+  title:(x,y)=>sortTitle(x.title).localeCompare(sortTitle(y.title)),
+  year:(x,y)=>yearOf(y)-yearOf(x),rating:(x,y)=>(y.rating||0)-(x.rating||0),
+  finished:(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||''),
+  progress:(x,y)=>(progress(y)??-1)-(progress(x)??-1),
+  author:(x,y)=>String(x.sub||'~').toLowerCase().localeCompare(String(y.sub||'~').toLowerCase()),
+  date:(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)}[mode];
+  return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
+function sortSel(key,type){const cur=view.sort[key]||'smart';return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
+function sortItems(a,st,mode){if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
 function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
 
@@ -358,44 +373,61 @@ function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status===
   <div class="cols"><section><h3>Friends <small><a href="#friends">all</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>
   <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section></div>`}
 
+function tabLists(type){return Object.values(S.lists).filter(l=>l.type===type||(!l.type&&items().some(i=>i.type===type&&(i.lists||[]).includes(l.id)))).sort((a,b)=>a.name.localeCompare(b.name))}
 function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=norm(view.q);
-  let all=items().filter(i=>i.type===type);const counts=ST.map(s=>all.filter(i=>i.status===s).length);
+  let all=items().filter(i=>i.type===type);const tl=tabLists(type);if(view.tl[type]&&!S.lists[view.tl[type]])view.tl[type]=null;const sel=view.tl[type];
+  const inList=id=>all.filter(i=>(i.lists||[]).includes(id)).length;
+  if(sel)all=all.filter(i=>(i.lists||[]).includes(sel));const counts=ST.map(s=>all.filter(i=>i.status===s).length);
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
-  const sec=s=>{let a=sortItems(all.filter(i=>i.status===s),s);if(!a.length)return '';const lim=s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18;const shown=lim?a.slice(0,18):a;
+  const sec=s=>{let a=sortItems(all.filter(i=>i.status===s),s,view.sort[type]);if(!a.length)return '';const lim=s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18;const shown=lim?a.slice(0,18):a;
     return `<section><h3>${esc(T.st[ST.indexOf(s)])} <small>${a.length}</small></h3><div class="grid">${shown.map(i=>card(i)).join('')}</div>${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
   const body=(st==='all'?['doing','want','done','dropped']:[st]).map(sec).join('');
-  return `<div class="head"><h1>${esc(T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(T.name.toLowerCase())}" value="${esc(view.q)}"></div>
+  const listRow=`<div class="chips tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}</div>`;
+  return `<div class="head"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}">${sortSel(type,type)}</div>
+  ${listRow}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
   <div class="chips" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...ST.map((s,i)=>[s,T.st[i],counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
-  ${sg.length?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
-  ${body||`<div class="empty">${q?'Nothing matches that filter.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}`}
+  ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
+  ${body||`<div class="empty">${q?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}`}
 
-function vLists(){const ls_=Object.values(S.lists).sort((a,b)=>a.name.localeCompare(b.name));
+function vLists(){const all_=Object.values(S.lists).sort((a,b)=>a.name.localeCompare(b.name));
+  const groups=[['','Across everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>[n,all_.filter(l=>(l.type||'')===k)]).filter(g=>g[1].length);
   return `<div class="head"><h1>Lists</h1></div>
-  <form class="form" id="newlist" style="margin-bottom:20px"><input type="text" name="n" placeholder="New list, e.g. Christmas watching" aria-label="New list name" required><button class="btn pri">Create list</button></form>
-  ${ls_.length?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${ls_.map(l=>{const its=items().filter(i=>(i.lists||[]).includes(l.id));const left=its.filter(i=>i.status!=='done').length;
-    return `<a href="#list-${esc(l.id)}" class="panel" style="text-decoration:none;color:inherit;display:flex;gap:12px;align-items:center"><span style="display:flex;width:84px;flex:none">${its.slice(0,3).map((i,n)=>`<span style="width:44px;margin-left:${n?-18:0}px;flex:none">${poster(i)}</span>`).join('')||'<span class="poster" style="width:44px"></span>'}</span><span><b style="font-size:17px">${esc(l.name)}</b><div class="muted small">${its.length} items · ${left} to go</div></span></a>`}).join('')}</div>`
-  :`<div class="empty">Lists cut across everything: "Recommended by Sam", "Before the sequel", "Holiday reading". Create one above, then add things to it from any item.</div>`}`}
+  <form class="form" id="newlist" style="margin-bottom:20px"><input type="text" name="n" placeholder="New list, e.g. Christmas watching" aria-label="New list name" required style="flex:3 1 220px"><select name="t" aria-label="List for">${[['','Everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>`<option value="${k}">For ${esc(n.toLowerCase())}</option>`).join('')}</select><button class="btn pri">Create list</button></form>
+  ${all_.length?groups.map(([gn,ls_])=>`<section><h3>${esc(gn)} <small>${ls_.length}</small></h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${ls_.map(l=>{const its=items().filter(i=>(i.lists||[]).includes(l.id));const left=its.filter(i=>i.status!=='done').length;
+    return `<a href="#list-${esc(l.id)}" class="panel" style="text-decoration:none;color:inherit;display:flex;gap:12px;align-items:center"><span style="display:flex;width:84px;flex:none">${its.slice(0,3).map((i,n)=>`<span style="width:44px;margin-left:${n?-18:0}px;flex:none">${poster(i)}</span>`).join('')||'<span class="poster" style="width:44px"></span>'}</span><span><b style="font-size:17px">${esc(l.name)}</b><div class="muted small">${its.length} items · ${left} to go</div></span></a>`}).join('')}</div></section>`).join('')
+  :`<div class="empty">Make a list for one tab ("Booker shortlist" under Books) or across everything ("Recommended by Sam"). You can also create tab lists from inside each tab.</div>`}`}
 function vList(id){const l=S.lists[id];if(!l)return `<div class="empty">That list no longer exists. <a href="#lists">Back to lists</a></div>`;
-  const its=items().filter(i=>(i.lists||[]).includes(id));const todo=sortItems(its.filter(i=>i.status!=='done'&&i.status!=='dropped'),'doing'),done=sortItems(its.filter(i=>i.status==='done'||i.status==='dropped'),'done');
-  return `<div class="head"><h1>${esc(l.name)}</h1><button class="btn sm" data-act="renlist" data-id="${esc(id)}">Rename</button><button class="btn sm danger" data-act="dellist" data-id="${esc(id)}">Delete list</button></div>
-  <p class="muted">${its.length} items, ${todo.length} still to go. Items stay on their own shelves too.</p>
+  const its=items().filter(i=>(i.lists||[]).includes(id));const sm=view.sort['list-'+id];const todo=sortItems(its.filter(i=>i.status!=='done'&&i.status!=='dropped'),'doing',sm),done=sortItems(its.filter(i=>i.status==='done'||i.status==='dropped'),'done',sm);
+  return `<div class="head"><h1>${esc(l.name)}</h1>${sortSel('list-'+id,l.type||'list')}<button class="btn sm" data-act="renlist" data-id="${esc(id)}">Rename</button><button class="btn sm danger" data-act="dellist" data-id="${esc(id)}">Delete list</button></div>
+  <p class="muted">${l.type?esc(TYPES[l.type].name)+' list · ':''}${its.length} items, ${todo.length} still to go. Items stay on their own shelves too.${l.type?` <a href="#${esc(l.type)}" data-act="tlgo" data-t="${esc(l.type)}" data-l="${esc(id)}">Show in ${esc(TYPES[l.type].name)}</a>`:''}</p>
   <section><h3>To go <small>${todo.length}</small></h3>${todo.length?`<div class="grid">${todo.map(i=>card(i,true)).join('')}</div>`:'<div class="empty">Tap <b>+ Add</b> to put something on this list.</div>'}</section>
   ${done.length?`<section><h3>Done <small>${done.length}</small></h3><div class="grid">${done.map(i=>card(i,true)).join('')}</div></section>`:''}`}
 
 function friendsSorted(){return Object.values(S.friends).map(f=>{const d=daysSince(f.last);const due=f.every&&(d==null||d>f.every);return {...f,d,due}}).sort((a,b)=>(b.due-a.due)||((b.d==null?1e9:b.d)-(a.d==null?1e9:a.d)))}
 function friendRow(f){return `<div class="li friend"><span class="grow"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`Last seen ${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.due?' · <span class="over">due a catch-up</span>':''}</div></span><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button></div>`}
-function vFriends(){const fs=friendsSorted();
-  return `<div class="head"><h1>Friends</h1></div>
-  <form class="form" id="newfriend" style="margin-bottom:20px"><input type="text" name="n" placeholder="Name" aria-label="Friend's name" required><input type="date" name="d" aria-label="Last seen (optional)" max="${today()}"><button class="btn pri">Add friend</button></form>
-  ${fs.length?`<div class="list">${fs.map(f=>`<div class="li friend" style="flex-wrap:wrap"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="fexp" data-id="${esc(f.id)}"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.every?` · every ${Math.round(f.every/7)} weeks`:''}${f.due?' · <span class="over">due</span>':''}</div></button><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button>
+function groupsSorted(){return Object.values(S.groups).sort((a,b)=>a.name.localeCompare(b.name))}
+const members=gid=>Object.values(S.friends).filter(f=>(f.groups||[]).includes(gid));
+function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
+  let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
+  const gname=id=>S.groups[id]&&S.groups[id].name;
+  return `<div class="head"><h1>${esc(g?g.name:'Friends')}</h1></div>
+  <div class="chips" role="group" aria-label="Groups"><button class="chip" data-act="gsel" data-id="" aria-pressed="${!g}">Everyone<span>${Object.keys(S.friends).length}</span></button>${gs.map(x=>`<button class="chip" data-act="gsel" data-id="${esc(x.id)}" aria-pressed="${g&&g.id===x.id}">${esc(x.name)}<span>${members(x.id).length}</span></button>`).join('')}${view.newgrp?`<form id="newgroup" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="Group name, e.g. Uni friends" aria-label="New group name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newgrp">+ New group</button>`}</div>
+  ${g?`<div class="panel" style="margin-bottom:18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span class="grow" style="flex:1 1 200px"><b>${g.last?`All together ${esc(ago(g.last))}`:'Not seen as a group yet'}</b><div class="small muted">${g.last?esc(fmtDate(g.last))+' · ':''}${members(g.id).length} people${(g.log||[]).length>1?' · previously '+(g.log||[]).slice(-6,-1).reverse().map(d=>esc(fmtDate(d))).join(', '):''}</div></span>
+    <button class="btn sm pri" data-act="gsaw" data-id="${esc(g.id)}">Saw the group today</button><label class="f" style="flex:0 0 auto">or log another date<input type="date" data-gset="last" data-id="${esc(g.id)}" value="" max="${today()}" style="width:auto;min-height:36px;padding:5px 8px"></label><button class="btn sm" data-act="grename" data-id="${esc(g.id)}">Rename</button><button class="btn sm danger" data-act="gdel" data-id="${esc(g.id)}">Delete group</button></div>`:''}
+  <form class="form" id="newfriend" style="margin-bottom:20px"><input type="text" name="n" placeholder="${g?'Add someone to '+esc(g.name):'Name'}" aria-label="Friend's name" required><input type="date" name="d" aria-label="Last seen (optional)" max="${today()}"><button class="btn pri">Add friend</button></form>
+  ${g&&Object.keys(S.friends).length>fs.length?`<p class="small muted" style="margin-top:-10px">To add existing friends to this group, tap their name under Everyone and tick the group.</p>`:''}
+  ${fs.length?`<div class="list">${fs.map(f=>`<div class="li friend" style="flex-wrap:wrap"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="fexp" data-id="${esc(f.id)}"><span class="name">${esc(f.name)}</span><div class="meta">${f.last?`${esc(ago(f.last))} · ${esc(fmtDate(f.last))}`:'Not logged yet'}${f.every?` · every ${Math.round(f.every/7)} weeks`:''}${f.due?' · <span class="over">due</span>':''}${!g&&(f.groups||[]).length?' · '+(f.groups||[]).map(gname).filter(Boolean).map(esc).join(', '):''}</div></button><button class="btn sm" data-act="saw" data-id="${esc(f.id)}">Saw today</button>
   ${view.fexp===f.id?`<div style="flex-basis:100%;display:grid;gap:10px;padding:10px 0 4px">
     <div class="form"><label class="f">Last saw<input type="date" data-fset="last" data-id="${esc(f.id)}" value="${esc(f.last||'')}" max="${today()}"></label>
     <label class="f">Aim to see them<select data-fset="every" data-id="${esc(f.id)}">${[[0,'No reminder'],[14,'Every 2 weeks'],[28,'Every 4 weeks'],[56,'Every 8 weeks'],[91,'Every 3 months'],[182,'Every 6 months']].map(([v,n])=>`<option value="${v}" ${(+f.every||0)===v?'selected':''}>${n}</option>`).join('')}</select></label></div>
+    <div><div class="small muted" style="margin-bottom:4px">Groups</div>${gs.length?`<div class="chips" style="margin:0">${gs.map(x=>`<button class="chip" data-act="fgrp" data-id="${esc(f.id)}" data-g="${esc(x.id)}" aria-pressed="${(f.groups||[]).includes(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:'<span class="small muted">No groups yet. Use + New group above.</span>'}</div>
     <label class="f">Notes<textarea data-fset="notes" data-id="${esc(f.id)}" placeholder="Kids' names, what they're up to, ideas for next time">${esc(f.notes||'')}</textarea></label>
     ${(f.log||[]).length?`<div class="small muted">Seen: ${(f.log||[]).slice(-12).reverse().map(d=>esc(fmtDate(d))).join(' · ')}</div>`:''}
     <div><button class="btn sm danger" data-act="delfriend" data-id="${esc(f.id)}">Remove ${esc(f.name)}</button></div></div>`:''}</div>`).join('')}</div>`
-  :`<div class="empty">Add the people you want to keep up with. Set a reminder interval and they'll float to the top when you're overdue.</div>`}`}
+  :`<div class="empty">${g?`No one in ${esc(g.name)} yet. Add someone above, or tick this group on an existing friend.`:"Add the people you want to keep up with. Set a reminder interval and they'll float to the top when you're overdue. Groups let you log a catch-up with a whole group at once."}</div>`}`}
+function logGroup(gid,d){const g=S.groups[gid];if(!g||!d)return;g.log=[...new Set([...(g.log||[]),d])].sort();g.last=g.log[g.log.length-1];
+  for(const f of members(gid)){f.log=[...new Set([...(f.log||[]),d])].sort();f.last=f.log[f.log.length-1];f.u=now()}put('groups',g);toast(`Logged ${g.name} (${members(gid).length} people)`)}
 
 function openTasks(){return Object.values(S.tasks).filter(t=>!t.done).sort((a,b)=>(a.due&&b.due?a.due.localeCompare(b.due):a.due?-1:b.due?1:0)||(a.added||0)-(b.added||0))}
 function taskRow(t){const od=t.due&&!t.done&&daysSince(t.due)>0;return `<div class="li"><button class="check" role="checkbox" aria-checked="${!!t.done}" aria-label="Done" data-act="tdone" data-id="${esc(t.id)}"></button><span class="grow ${t.done?'done-t':''}">${esc(t.text)}${t.due?`<div class="meta ${od?'over':''}">${od?'Overdue · ':'Due '}${esc(fmtDate(t.due))}</div>`:''}</span><button class="qa" data-act="tdel" data-id="${esc(t.id)}" aria-label="Delete task">Delete</button></div>`}
@@ -436,7 +468,7 @@ function renderSheet(){const s=view.sheet,el=$('#sheet');const top=el.scrollTop;
   el.dataset.kind=s.kind;el.scrollTop=top;
   if(s.kind==='add'){const q=$('#aq');if(q&&!s.focused){q.focus();s.focused=1}}}
 function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress(it);
-  const lists=Object.values(S.lists).sort((a,b)=>a.name.localeCompare(b.name));
+  const lists=Object.values(S.lists).filter(l=>!l.type||l.type===it.type).sort((a,b)=>(!!a.type-!!b.type)||a.name.localeCompare(b.name));
   let extra='';
   if(it.type==='tv'){const i=epInfo(it);
     if(it.eps&&it.eps.length){const bySeason={};for(const e of it.eps)(bySeason[e[1]]=bySeason[e[1]]||[]).push(e);const t=today();
@@ -464,7 +496,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
 function addSheet(){const s=view.sheet;
   return `<div class="sh-top"><span class="small muted">${s.attach?'Find details':'Add'}${s.list&&S.lists[s.list]?' to '+esc(S.lists[s.list].name):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  ${s.attach?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
+  ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
   <form id="af" class="form"><input type="search" id="aq" placeholder="Search ${esc(TYPES[s.type].name.toLowerCase())}" value="${esc(s.q||'')}" aria-label="Search" enterkeyhint="search" autocomplete="off"><button class="btn pri">Search</button></form>
   ${s.attach?'':`<div class="seg" style="margin:12px 0" role="group" aria-label="Add as">${ST.slice(0,3).map((st,i)=>`<button data-act="astatus" data-s="${st}" aria-pressed="${(s.status||'want')===st}">${esc(TYPES[s.type].st[i])}</button>`).join('')}</div>`}
   <div id="results" style="margin-top:10px"></div>`}
@@ -487,6 +519,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'status':setStatus(it,b.dataset.s);break;
   case'rate':it.rating=it.rating==+b.dataset.n?0:+b.dataset.n;put('items',it);break;
   case'st':view.st[b.dataset.t]=b.dataset.s;renderAll();break;
+  case'tlsel':view.tl[b.dataset.t]=b.dataset.l||null;view.newtl=null;renderAll();break;
+  case'newtl':view.newtl=b.dataset.t;renderAll();{const i=$('#newtl input');if(i)i.focus()}break;
+  case'tlgo':view.tl[b.dataset.t]=b.dataset.l;break;
   case'doneall':view.doneAll[b.dataset.t]=1;renderAll();break;
   case'ep':{it.seen={...(it.seen||{})};const k=b.dataset.ep;if(it.seen[k])delete it.seen[k];else it.seen[k]=1;if(it.status==='want')it.status='doing';put('items',it);break}
   case'upto':{const idx=it.eps.findIndex(x=>String(x[0])===b.dataset.ep);it.seen={...(it.seen||{})};for(const x of it.eps.slice(0,idx+1))it.seen[x[0]]=1;if(it.status==='want')it.status='doing';put('items',it);break}
@@ -509,6 +544,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'saw':{const f=S.friends[id];f.last=today();f.log=[...new Set([...(f.log||[]),today()])].sort();put('friends',f);toast('Logged '+f.name);break}
   case'fexp':view.fexp=view.fexp===id?null:id;renderAll();break;
   case'delfriend':view.fexp=null;removeRec('friends',id);break;
+  case'gsel':view.grp=id||null;view.newgrp=false;view.fexp=null;renderAll();break;
+  case'newgrp':view.newgrp=true;renderAll();{const i=$('#newgroup input');if(i)i.focus()}break;
+  case'gsaw':logGroup(id,today());break;
+  case'fgrp':{const f=S.friends[id],gs=new Set(f.groups||[]);gs.has(b.dataset.g)?gs.delete(b.dataset.g):gs.add(b.dataset.g);f.groups=[...gs];put('friends',f);break}
+  case'grename':inlineRename(b,S.groups[id],'groups');break;
+  case'gdel':{if(b.dataset.armed){for(const f of members(id)){f.groups=f.groups.filter(x=>x!==id);f.u=now()}view.grp=null;removeRec('groups',id)}else{b.dataset.armed=1;b.textContent='Tap again to delete (friends are kept)'}break}
   case'tdone':{const t=S.tasks[id];t.done=!t.done;put('tasks',t);break}
   case'tdel':removeRec('tasks',id);break;
   case'tclear':for(const t of Object.values(S.tasks))if(t.done){delete S.tasks[t.id];S.del[t.id]=now()}persist();renderAll();break;
@@ -516,24 +557,29 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'unlink':delete cfg.token;delete cfg.gist;saveCfg();renderAll();break;
   case'export':{const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const u=URL.createObjectURL(blob);const x=document.createElement('a');x.href=u;x.download='life-log-backup-'+today()+'.json';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);break}
   }});
-function inlineRename(b,l){const inp=document.createElement('input');inp.type='text';inp.value=l.name;inp.style.maxWidth='280px';b.replaceWith(inp);inp.focus();inp.select();
-  const done=()=>{const v=inp.value.trim();if(v&&v!==l.name){l.name=v;put('lists',l)}else renderAll()};inp.addEventListener('blur',done);inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur()})}
+function inlineRename(b,l,coll='lists'){const inp=document.createElement('input');inp.type='text';inp.value=l.name;inp.style.maxWidth='280px';b.replaceWith(inp);inp.focus();inp.select();
+  const done=()=>{const v=inp.value.trim();if(v&&v!==l.name){l.name=v;put(coll,l)}else renderAll()};inp.addEventListener('blur',done);inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur()})}
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&view.sheet)closeSheet()});
 $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
   if(r==='friends'||r==='admin'){const f=document.querySelector('#newfriend input,#newtask input');if(f){f.focus();f.scrollIntoView({block:'center'})}return}
-  openSheet({kind:'add',type:TYPES[r]?r:(view.lastType||'tv'),list:r.startsWith('list-')?r.slice(5):null,status:'want'})});
+  const lid=r.startsWith('list-')?r.slice(5):TYPES[r]?view.tl[r]:null;const L=lid&&S.lists[lid];
+  openSheet({kind:'add',type:TYPES[r]?r:(L&&L.type)||(view.lastType||'tv'),list:L?lid:null,lockType:!!(L&&L.type),status:'want'})});
 document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}});
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
     it[t.dataset.set]=v;if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
+  if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
   if(t.dataset.fset){const f=S.friends[t.dataset.id];let v=t.value;if(t.dataset.fset==='every')v=+v;f[t.dataset.fset]=v;if(t.dataset.fset==='last'&&v)f.log=[...new Set([...(f.log||[]),v])].sort();put('friends',f)}
   if(t.id==='restore'&&t.files[0]){t.files[0].text().then(x=>{S=merge(S,normalize(JSON.parse(x)));persist();renderAll();toast('Backup merged in')}).catch(()=>toast('That file could not be read'))}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=new FormData(f);
   if(f.id==='af'){runSearch();return}
-  if(f.id==='newlist'){const n=String(d.get('n')).trim();if(n){const id=uid();put('lists',{id,name:n});location.hash='list-'+id}return}
-  if(f.id==='newfriend'){const n=String(d.get('n')).trim(),dt=d.get('d');if(n){put('friends',{id:uid(),name:n,last:dt||'',log:dt?[dt]:[],every:0})}return}
+  if(f.id==='newlist'){const n=String(d.get('n')).trim(),t=String(d.get('t')||'');if(n){const id=uid();put('lists',{id,name:n,type:TYPES[t]?t:''});location.hash='list-'+id}return}
+  if(f.id==='newtl'){const n=String(d.get('n')).trim(),t=view.newtl;if(n&&t){const id=uid();view.newtl=null;view.tl[t]=id;put('lists',{id,name:n,type:t})}return}
+  if(f.id==='newfriend'){const n=String(d.get('n')).trim(),dt=d.get('d');if(n){put('friends',{id:uid(),name:n,last:dt||'',log:dt?[dt]:[],every:0,groups:view.grp&&S.groups[view.grp]?[view.grp]:[]})}return}
+  if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;put('groups',{id,name:n,last:'',log:[]})}return}
   if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now()});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
   if(f.id==='connect'){const m=$('#cmsg');m.textContent='Connecting…';try{m.textContent=await connect(String(d.get('t')));renderAll()}catch(err){delete cfg.token;saveCfg();m.textContent='Could not connect: '+err.message}return}
