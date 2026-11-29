@@ -253,8 +253,11 @@ function applyFeeds(){if(!feeds)return;let ch=false;
   for(const b of gr.reading||[]){const it=findBook(b);if(!it)continue;let c=false;
     if(it.status!=='doing'&&it.status!=='done'){it.status='doing';c=true}
     if(b.id&&!(it.ext&&it.ext.gr)){it.ext={...(it.ext||{}),gr:b.id};c=true}
-    if(b.page!=null&&(b.date||'')>(it.pdate||'')){it.page=b.page;if(b.pages)it.pages=b.pages;it.pdate=b.date||today();c=true}
-    else if(b.pct!=null&&(b.date||'')>(it.pdate||'')&&(it.pages||b.pages)){it.pages=it.pages||b.pages;it.page=Math.round(it.pages*b.pct/100);it.pdate=b.date;c=true}
+    /* only apply Goodreads progress when it has changed there, so pages typed in here aren't overwritten by an older value */
+    const grKey=b.page!=null?'p'+b.page:b.pct!=null?'%'+b.pct:null;
+    if(grKey&&grKey!==it.grSeen){it.grSeen=grKey;c=true;
+      if(b.page!=null){it.page=b.page;if(b.pages)it.pages=b.pages}else if(it.pages||b.pages){it.pages=it.pages||b.pages;it.page=Math.round(it.pages*b.pct/100)}
+      it.pdate=b.date||today()}
     if(!it.pages&&b.pages){it.pages=b.pages;c=true}
     if(!it.img&&b.img){it.img=b.img;c=true}
     if(c){it.u=now();ch=true}}
@@ -409,7 +412,7 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}</section>
   <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
-  <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading`:'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
+  <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
   <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p></section>
   <section class="panel"><h3>Import from Notes</h3><p class="muted small">Paste a checklist, one thing per line. Ticked lines (- [x], ✓, ☑) come in as done.</p>
   <form id="imp" style="display:grid;gap:8px"><div class="form"><select name="t" aria-label="Import into">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${esc(v.name)}</option>`).join('')}<option value="friends">Friends</option><option value="tasks">Admin tasks</option></select><select name="s" aria-label="Status">${ST.slice(0,3).map(s=>`<option value="${s}">${['Want to','In progress','Done'][ST.indexOf(s)]}</option>`).join('')}</select></div>
