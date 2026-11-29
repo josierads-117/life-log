@@ -55,8 +55,20 @@ def norm(s):
     return re.sub(r'[^a-z0-9]+', ' ', s).strip()
 
 
+def get_first(urls):
+    """Try each URL in turn; report every failure if none work."""
+    errors = []
+    for u in urls:
+        try:
+            return get(u)
+        except Exception as e:
+            errors.append(f'{e} ({u})')
+    raise RuntimeError('; '.join(errors))
+
+
 def gr_shelf(uid, shelf, limit=100):
-    root = ET.fromstring(get(f'https://www.goodreads.com/review/list_rss/{uid}?shelf={shelf}&per_page={limit}'))
+    base = f'https://www.goodreads.com/review/list_rss/{uid}'
+    root = ET.fromstring(get_first([f'{base}?shelf={shelf}', f'{base}?shelf={shelf}&per_page={limit}', f'https://goodreads.com/review/list_rss/{uid}?shelf={shelf}']))
     out = []
     for it in root.iter('item'):
         book = it.find('book')
@@ -147,7 +159,8 @@ def main():
     data = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds')}
 
     gid = os.environ.get('GOODREADS_USER_ID', '').strip()
-    m = re.search(r'(\d+)', gid)
+    # Accept a bare number, "123456-name" or a full profile URL; prefer the number after /user/show/
+    m = re.search(r'/user/show/(\d+)', gid) or re.match(r'\s*(\d+)', gid)
     if m:
         gid = m.group(1)
         try:
@@ -169,7 +182,7 @@ def main():
             print('Goodreads failed:', e, file=sys.stderr)
             data['goodreads'] = {**(prev.get('goodreads') or {}), 'ok': bool((prev.get('goodreads') or {}).get('reading')), 'error': f'Last pull failed: {e}'}
     else:
-        data['goodreads'] = {'ok': False, 'error': 'GOODREADS_USER_ID not set'}
+        data['goodreads'] = {'ok': False, 'error': 'GOODREADS_USER_ID must be the number from your profile URL (goodreads.com/user/show/NUMBER-name)' if gid else 'GOODREADS_USER_ID not set'}
 
     lb = os.environ.get('LETTERBOXD_USER', '').strip().strip('/')
     if lb:
