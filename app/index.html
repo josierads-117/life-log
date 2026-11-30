@@ -583,7 +583,15 @@ function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r=
 
 /* Coming up: only the next two weeks, and only things with a real date */
 const deliveryDay=d=>{if(!isDay(d))return d;const x=new Date(d+'T12:00:00');do{x.setDate(x.getDate()+1)}while(x.getDay()!==2);return x.toISOString().slice(0,10)};
-function nextIssueOut(it){const t=today();const x=(it.iss||[]).find(e=>e[3]&&e[3]>=t&&!(it.seenI||{})[e[0]]);if(x)return {num:x[1],date:x[3]};const p=(it.pulls||[]).find(e=>e.date>=t);return p?{num:p.num,date:p.date}:null}
+/* upcoming issues for a series: Comic Vine's future dates if it has them, otherwise League of Comic Geeks'
+   weekly release lists and your pull list. For weekly pulls, an issue counts until it has been delivered. */
+function upcomingIssues(it){const t=today(),k=seriesKey(it.title),seenNums=new Set((it.iss||[]).filter(e=>(it.seenI||{})[e[0]]).map(e=>String(e[1])));
+  const out=new Map();const keep=d=>it.status==='pull'?deliveryDay(d)>=t:d>=t;
+  for(const e of it.iss||[])if(e[3]&&keep(e[3])&&!(it.seenI||{})[e[0]])out.set(String(e[1]),{num:String(e[1]),date:e[3],src:'Comic Vine'});
+  for(const r of (locg&&locg.releases)||[])if(seriesKey(r[0])===k&&keep(r[2])&&!seenNums.has(String(r[1]))&&!out.has(String(r[1])))out.set(String(r[1]),{num:String(r[1]),date:r[2],src:'League of Comic Geeks'});
+  for(const p of it.pulls||[])if(keep(p.date)&&!seenNums.has(String(p.num))&&!out.has(String(p.num)))out.set(String(p.num),{num:String(p.num),date:p.date,src:'your pull list'});
+  return [...out.values()].sort((a,b)=>a.date.localeCompare(b.date)||parseFloat(a.num)-parseFloat(b.num))}
+function nextIssueOut(it){return upcomingIssues(it)[0]||null}
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
 function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+14*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
@@ -723,6 +731,7 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}</section>
   <section class="panel"><h3>Comics</h3><p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
   <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
+  <p class="small">Upcoming issues: ${locg&&(locg.releases||[]).length?`${locg.releases.length} issues in the next ten weeks, from League of Comic Geeks' release lists`:locg&&locg.releasesError?`<span class="over">${esc(locg.releasesError)}</span>`:'<span class="muted">not loaded yet</span>'}</p>
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
   <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Add a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
   <form id="gamekeys" style="display:grid;gap:8px"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
@@ -761,14 +770,16 @@ function renderSheet(){const s=view.sheet,el=$('#sheet');const top=el.scrollTop;
   else if(s.kind==='add'){if(el.dataset.kind==='add'&&el.querySelector('#aq')){paintResults();return}el.innerHTML=addSheet()}
   el.dataset.kind=s.kind;el.scrollTop=top;
   if(s.kind==='add'){const q=$('#aq');if(q&&!s.focused){q.focus();s.focused=1}}}
+function upcomingLine(it){const up=upcomingIssues(it).slice(0,4);if(!up.length)return '';
+  return `<p class="small" style="margin:6px 0 10px"><b>Coming:</b> ${up.map(u=>`#${esc(u.num)} ${it.status==='pull'?'arrives '+esc(fmtD(deliveryDay(u.date))):'out '+esc(fmtD(u.date))}`).join(' · ')} <span class="muted">(from ${esc([...new Set(up.map(u=>u.src))].join(', '))})</span></p>`}
 function comicBlock(it){const t=today();
   if(it.iss&&it.iss.length){const i=issInfo(it);const nx=nextIssueOut(it);const grp=50;const chunks=[];for(let n=0;n<it.iss.length;n+=grp)chunks.push(it.iss.slice(n,n+grp));const openIdx=i.next?Math.floor(it.iss.indexOf(i.next)/grp):chunks.length-1;
-    return `<div class="blk"><h3>Issues</h3><p class="muted small">${i.readN} of ${i.out} released issues read${i.next?` · next is #${esc(i.next[1])}`:''}${nx?` · #${esc(nx.num)} out ${esc(fmtD(nx.date))}`:''}</p><div class="progress"><i style="width:${i.out?Math.round(i.readN/i.out*100):0}%"></i></div><br>
-      ${i.next?`<p><button class="btn pri" data-act="nexti" data-id="${esc(it.id)}">Mark #${esc(i.next[1])} read</button></p>`:''}
+    return `<div class="blk"><h3>Issues</h3><p class="muted small">${i.readN} of ${i.out} released issues read${i.next?` · next is #${esc(i.next[1])}`:''}</p><div class="progress"><i style="width:${i.out?Math.round(i.readN/i.out*100):0}%"></i></div><br>
+      ${upcomingLine(it)}${i.next?`<p><button class="btn pri" data-act="nexti" data-id="${esc(it.id)}">Mark #${esc(i.next[1])} read</button></p>`:''}
       ${chunks.map((c,n)=>{const rc=c.filter(e=>(it.seenI||{})[e[0]]).length;return `<details class="season" ${n===openIdx?'open':''}><summary><span class="grow">#${esc(c[0][1])}–#${esc(c[c.length-1][1])}</span><span class="small muted">${rc}/${c.length}</span></summary>
         ${c.map(e=>{const on=!!(it.seenI||{})[e[0]];return `<div class="ep ${e[3]&&e[3]>t?'future':''}"><button class="check" role="checkbox" aria-checked="${on}" aria-label="Read #${esc(e[1])}" data-act="iss" data-id="${esc(it.id)}" data-ep="${e[0]}"></button><span class="n">#${esc(e[1])}</span><span class="grow">${esc(e[2])}</span><span class="d">${esc(fmtD(e[3]))}</span>${on?'':`<button class="up" data-act="issupto" data-id="${esc(it.id)}" data-ep="${e[0]}">to here</button>`}</div>`}).join('')}</details>`}).join('')}
       <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
-  return `<div class="blk"><h3>Issues</h3><p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
+  return `<div class="blk"><h3>Issues</h3>${upcomingLine(it)}<p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
     ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
 const DB_KEYS=['ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
 const linked=it=>DB_KEYS.some(k=>(it.ext||{})[k])||(!!it.img&&it.imgSrc!=='you');
