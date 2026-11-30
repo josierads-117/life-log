@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached so Shelf opens with no connection.
 // Pages and feed data are network-first (so updates arrive), covers are cache-first.
-const SHELL = 'shelf-shell-v1';
+const SHELL = 'shelf-shell-v2';
 const IMG = 'shelf-img-v1';
 const FONT = 'shelf-font-v1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png'];
@@ -51,8 +51,15 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const same = url.origin === self.location.origin;
 
-  if (same && url.pathname.endsWith('/data/feeds.json')) {
-    e.respondWith(networkFirst(req, new Request(new URL('data/feeds.json', self.registration.scope))));
+  // data files are fetched with a ?t= cache-buster: keep one cached copy of each, not one per request
+  const m = same && url.pathname.match(/\/data\/([\w-]+\.json)$/);
+  if (m) {
+    e.respondWith(networkFirst(req, new Request(new URL('data/' + m[1], self.registration.scope))));
+    return;
+  }
+  // the app page is fetched with ?build= when checking for updates: cache it as the page itself
+  if (same && url.searchParams.has('build')) {
+    e.respondWith(networkFirst(req, new Request(new URL('./', self.registration.scope))));
     return;
   }
   if (same) { e.respondWith(networkFirst(req)); return; }
