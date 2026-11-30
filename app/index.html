@@ -145,6 +145,8 @@ h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-
 .dfield .dpick::-webkit-datetime-edit{display:none}
 .ibar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:10px;justify-content:flex-end;padding:12px max(4vw,16px) calc(12px + var(--safe-b));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line)}
 .irow.iflag{box-shadow:inset 3px 0 0 #c98a12}
+.tix{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.tick{display:grid;gap:4px}.tqr{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px;display:block;width:100%}.tqr svg,.tqr img{width:100%;height:auto;display:block}
+.tfull{position:fixed;inset:0;z-index:80;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:max(24px,env(safe-area-inset-top)) 20px calc(24px + var(--safe-b))}.tfull .tbox{width:min(86vw,62vh,520px)}.tfull .tbox svg,.tfull .tbox img{width:100%;height:auto;display:block}.tfull .tmeta{text-align:center;font-size:16px}.tfull .tbtns{display:flex;gap:10px}.tfull .btn{color:#111;background:#f2f2f2;border-color:#ddd}.tfull .btn.pri{background:#111;color:#fff;border-color:#111}
 /* group panel */
 .gpanel{margin-bottom:18px;display:grid;gap:10px}.gpanel .grow2{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.gpanel .grow2 .btn{min-height:44px}.gpanel .grow2 .f{flex:1 1 150px}.gmeta{display:flex;gap:8px}.qa.danger{color:var(--warn)}
 /* reorder mode */
@@ -204,16 +206,16 @@ const TYPES={
   tv:{name:'TV',one:'show',sts:[['want','Want to watch'],['doing','Watching'],['hold','On hold'],['done','Watched'],['dropped','Dropped']]},
   film:{name:'Films',one:'film',sts:[['want','Want to watch'],['doing','Watching'],['done','Watched'],['dropped','Dropped']]},
   book:{name:'Books',one:'book',sts:[['want','To read'],['doing','Reading'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
-  comic:{name:'Comics',one:'comic run',sts:[['want','To read'],['doing','Reading'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
+  comic:{name:'Comics',one:'comic run',sts:[['want','To read'],['doing','Catching up'],['pull','Weekly pull'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
   game:{name:'Games',one:'game',sts:[['want','To play'],['doing','Playing'],['hold','On hold'],['done','Played'],['dropped','Dropped']]},
   theatre:{name:'Theatre',one:'show',sts:[['want','Considering'],['book','To book'],['doing','Booked'],['done','Seen'],['dropped','Missed']]},
   exhibition:{name:'Exhibitions',one:'exhibition',sts:[['want','Want to see'],['doing','Booked'],['done','Seen'],['dropped','Missed']]}
 };
-const SEC_ORDER=['doing','book','want','hold','done','dropped'];
+const SEC_ORDER=['doing','pull','book','want','hold','done','dropped'];
 const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
-const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k])[1];
+const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k==='pull'?'Weekly pull':k])[1];
 const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues'];
-const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['lists','Lists'],['friends','Friends'],['admin','Admin']];
+const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['friends','Friends'],['admin','Admin'],['lists','Lists']];
 
 
 /* ---------- helpers ---------- */
@@ -227,7 +229,7 @@ const safeUrl=u=>/^https:\/\//i.test(u||'')?u:'';
 const norm=s=>String(s||'').toLowerCase().replace(/\(.*?\)|:.*$/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const fmtDate=d=>{if(!d)return'';const x=new Date(d+'T12:00:00');return isNaN(x)?d:x.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:x.getFullYear()===new Date().getFullYear()?undefined:'numeric'})};
 const daysSince=d=>d?Math.floor((new Date(today()+'T12:00:00')-new Date(d+'T12:00:00'))/864e5):null;
-function ago(d){const n=daysSince(d);if(n===null)return'never';if(n<0)return'in '+(-n)+' days';if(n===0)return'today';if(n===1)return'yesterday';if(n<14)return n+' days ago';if(n<60)return Math.round(n/7)+' weeks ago';if(n<730)return Math.round(n/30.4)+' months ago';return Math.round(n/365)+' years ago'}
+function ago(d){const n=daysSince(d);if(n===null)return'never';if(n===-1)return'tomorrow';if(n<0)return'in '+(-n)+' days';if(n===0)return'today';if(n===1)return'yesterday';if(n<14)return n+' days ago';if(n<60)return Math.round(n/7)+' weeks ago';if(n<730)return Math.round(n/30.4)+' months ago';return Math.round(n/365)+' years ago'}
 /* ---------- rough dates: '21 Jan 27', 'Feb 2027', 'Dec', 'Summer 2027', 'TBC', '2027-01-21' ---------- */
 const FULLM=['january','february','march','april','may','june','july','august','september','october','november','december'];
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
@@ -327,6 +329,19 @@ setInterval(()=>{if(!document.hidden)sync()},90000);
 
 /* ---------- feeds from Goodreads / Letterboxd (built by the GitHub Action) ---------- */
 let locg=ls.get('shelf.locg',null);
+/* "Refresh now": ask GitHub to run the feed pull straight away (needs the token to have Actions access to this repo) */
+function repoFromSite(){const h=location.hostname.match(/^([^.]+)\.github\.io$/i);const seg=location.pathname.split('/').filter(Boolean)[0];return h&&seg?{owner:h[1],repo:seg}:cfg.repo||null}
+let refreshing=false;
+async function refreshFeedsNow(){const r=repoFromSite();if(!r){toast('Only works on your GitHub Pages site');return}
+  if(!cfg.token){toast('Connect sync in Setup first');return}if(refreshing)return;refreshing=true;renderAll();
+  const before=feeds&&feeds.updated;
+  try{const res=await fetch(`https://api.github.com/repos/${enc(r.owner)}/${enc(r.repo)}/actions/workflows/deploy.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({ref:'main'})});
+    if(res.status===403||res.status===404){refreshing=false;renderAll();toast("Your token can't start the refresh yet. See Setup → How to allow Refresh now.");return}
+    if(!res.ok)throw new Error('GitHub '+res.status);
+    toast('Refreshing from Goodreads and Letterboxd… about 2 minutes');
+    for(let n=0;n<16;n++){await new Promise(x=>setTimeout(x,15000));await loadFeeds(true);if(feeds&&feeds.updated!==before){const sg=suggestions('film').length;toast(`Refreshed${sg?`: ${sg} film${sg>1?'s':''} from Letterboxd to add`:''}`);break}}
+  }catch(e){toast(navigator.onLine?'Refresh failed: '+e.message:"You're offline")}
+  refreshing=false;renderAll()}
 const seriesKey=n=>norm(String(n||'').replace(/\s*\((19|20)\d\d\)\s*$/,'').replace(/\s+vol(ume)?\.?\s*\d+$/i,''));
 async function loadLocg(){try{const r=await fetch('data/locg.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;locg=await r.json();ls.set('shelf.locg',locg);applyLocg();renderAll()}catch{}}
 function applyLocg(){if(!locg||!locg.ok)return;let ch=false;const all=[...(locg.series||[]),...(locg.wish||[])];
@@ -339,11 +354,11 @@ function applyLocg(){if(!locg||!locg.ok)return;let ch=false;const all=[...(locg.
   if(ch)persist()}
 function locgSuggestions(){if(!locg||!locg.ok)return[];const have=new Set(items().filter(i=>i.type==='comic').map(i=>seriesKey(i.title)));const out=[],seen=new Set();
   const add=(name,cover,url,status,src)=>{const k=seriesKey(name);if(!k||have.has(k)||seen.has(k)||S.dis['lc'+k])return;seen.add(k);out.push({key:'lc'+k,src,status,r:{title:name,img:cover||'',ext:{locg:url}}})};
-  for(const p of locg.pulls||[])add(p.series,p.cover,'', 'doing','League of Comic Geeks · on your pull list');
+  for(const p of locg.pulls||[])add(p.series,p.cover,'', 'pull','League of Comic Geeks · on your pull list');
   for(const x of locg.series||[])add(x.name,x.cover,x.url,'doing','League of Comic Geeks · in your collection');
   for(const x of locg.wish||[])add(x.name,x.cover,x.url,'want','League of Comic Geeks · wish list');
   return out}
-async function loadFeeds(){loadLocg();try{const r=await fetch('data/feeds.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
+async function loadFeeds(bust){loadLocg();try{const r=await fetch('data/feeds.json?t='+(bust?now():Math.floor(now()/6e4)),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
 function findBook(b){return items().find(i=>(i.type==='book'||i.type==='comic')&&((b.id&&i.ext&&String(i.ext.gr)===String(b.id))||norm(i.title)===norm(b.title)))}
 function findFilm(f){return items().find(i=>i.type==='film'&&((f.tmdb&&i.ext&&String(i.ext.tmdb)===String(f.tmdb))||(norm(i.title)===norm(f.title)&&(!i.year||!f.year||String(i.year)===String(f.year)))))}
 function applyFeeds(){if(!feeds)return;let ch=false;
@@ -490,12 +505,20 @@ function progress(it){if(it.type==='tv'&&it.eps&&it.eps.length){const i=epInfo(i
   if(it.type==='comic'&&it.iss&&it.iss.length){const i=issInfo(it);return i.out?i.readN/i.out:0}
   if(it.pages&&it.page)return Math.min(1,it.page/it.pages);return null}
 function subline(it){
+  if(it.type==='comic'&&it.status==='pull'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} arrives ${fmtD(deliveryDay(nx.date))}`;return 'Up to date'}
   if(it.type==='comic'&&it.status==='doing'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} out ${fmtD(nx.date)}`;if(i)return 'Up to date'}
   if(it.type==='tv'&&it.eps&&it.eps.length&&it.status==='doing'){const i=epInfo(it);return i.next?'Next: '+epCode(i.next):i.aired<i.total?'Up to date':'All watched'}
   if((it.type==='book'||it.type==='comic')&&it.status==='doing'&&it.page)return 'p. '+it.page+(it.pages?' of '+it.pages:'');
   const live=it.status!=='done'&&it.status!=='dropped';
-  if(it.type==='theatre')return [it.date?fmtD(it.date)+(it.end?'–'+fmtD(it.end):''):(it.status==='done'&&it.doneDate?fmtDate(it.doneDate):''),it.venue].filter(Boolean).join(' · ')||it.sub||'';
-  if(it.type==='exhibition')return [live&&isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):'',live&&it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?(live?'Closes ':'')+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
+  if(it.type==='theatre'){const t=today();let d='';
+    if(it.status==='done'||it.status==='dropped')d=it.doneDate?fmtDate(it.doneDate):isDay(it.visit)?fmtDate(it.visit):'';
+    else if(isDay(it.visit)&&it.visit>=t)d='Booked '+fmtD(it.visit);
+    else if(it.date&&dkey(it.date)!=='9999'&&dkey(it.date)>t)d='Starts '+fmtD(it.date);
+    else if(it.end&&dkey(it.end)>=t)d='Ends '+fmtD(it.end);
+    else if(it.date)d=fmtD(it.date)+(it.end?'–'+fmtD(it.end):'');
+    return [d,it.venue].filter(Boolean).join(' · ')||it.sub||''}
+  if(it.type==='exhibition'){if(!live)return [it.doneDate?fmtDate(it.doneDate):isDay(it.visit)?fmtDate(it.visit):'',it.venue].filter(Boolean).join(' · ')||it.sub||'';
+    return [isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?'Closes '+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||''}
   if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
   if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
   if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
@@ -504,7 +527,7 @@ function subline(it){
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
 const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.relNote==='Premiere')?it.relAuto:'');
-function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||today();if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
+function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
@@ -559,19 +582,20 @@ function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r=
   const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
 
 /* Coming up: only the next two weeks, and only things with a real date */
+const deliveryDay=d=>{if(!isDay(d))return d;const x=new Date(d+'T12:00:00');do{x.setDate(x.getDate()+1)}while(x.getDay()!==2);return x.toISOString().slice(0,10)};
 function nextIssueOut(it){const t=today();const x=(it.iss||[]).find(e=>e[3]&&e[3]>=t&&!(it.seenI||{})[e[0]]);if(x)return {num:x[1],date:x[3]};const p=(it.pulls||[]).find(e=>e.date>=t);return p?{num:p.num,date:p.date}:null}
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
 function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+14*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
   for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
-    if(i.type==='theatre'&&soon(i.date))out.push([i,(i.status==='doing'?'Booked for ':'')+fmtD(i.date),i.date]);
+    if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit),i.visit])}
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
     else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
     else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit),i.visit]);
     else if(i.type==='tv'){
       if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
       if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
-    else if(i.type==='comic'&&i.status==='doing'){const nx=nextIssueOut(i);if(nx&&soon(nx.date))out.push([i,`#${nx.num} out ${fmtD(nx.date)}`,nx.date])}}
+    else if(i.type==='comic'&&i.status==='pull'){const nx=nextIssueOut(i);const arr=nx&&deliveryDay(nx.date);if(nx&&soon(arr))out.push([i,`#${nx.num} arrives ${fmtD(arr)}`,arr])}}
   return out.sort((a,b)=>a[2].localeCompare(b[2]))}
 function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
   const upcoming=comingUp().slice(0,20);
@@ -579,9 +603,9 @@ function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status===
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
-  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>`<button class="li" style="border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;width:100%" data-act="open" data-id="${esc(i.id)}"><span class="grow"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></span><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></button>`).join('')}</div></section>`:''}
-  <div class="cols"><section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>
-  <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section></div>`}
+  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>`<div class="li"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></button>${(i.tickets||[]).length?`<button class="btn sm pri" data-act="ticket" data-id="${esc(i.id)}" data-n="0">Ticket${i.tickets.length>1?'s':''}</button>`:''}<span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></div>`).join('')}</div></section>`:''}
+  <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section>
+  <section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>`}
 
 const byOrd=(a,b)=>((a.ord??1e15)-(b.ord??1e15))||String(a.name).localeCompare(String(b.name));
 function tabLists(type){return Object.values(S.lists).filter(l=>l.type===type||(!l.type&&items().some(i=>i.type===type&&(i.lists||[]).includes(l.id)))).sort(byOrd)}
@@ -611,6 +635,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. Each status section is ordered separately.</p>`:''}
   ${listRowFinal}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
   ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
+  ${(type==='film'||type==='book')&&!sel&&repoFromSite()?`<p style="margin:-6px 0 14px"><button class="btn sm" data-act="feednow" ${refreshing?'disabled':''}>${refreshing?'Refreshing…':`Refresh from ${type==='film'?'Letterboxd':'Goodreads'} now`}</button> <span class="small muted">${feeds&&feeds.updated?'Last checked '+esc(ago(String(feeds.updated).slice(0,10))):''}</span></p>`:''}
   ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':type==='comic'?'League of Comic Geeks':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
   ${body||`<div class="empty">${q||vsel?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}${venuePanel}`}
 const fmtMonth=m=>{const [y,mo]=m.split('-');return new Date(+y,+mo-1,15).toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
@@ -710,6 +735,9 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
     <p style="margin:0"><b>Films.</b> Log films in Letterboxd as usual. New diary entries mark the film as watched here, with the date and your rating. Your watchlist isn't public to other apps, so plan what to watch in Life Log.</p>
     <p style="margin:0"><b>Planning here first?</b> When you mark a book read or a film watched in Life Log, a button appears to open it on Goodreads or Letterboxd so you can log it there in one tap.</p>
     <p style="margin:0"><b>New things on Goodreads or Letterboxd</b> that aren't on your shelves show up as suggestions at the top of Books and Films.</p></div></details>
+  <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">How to allow Refresh now</summary><div class="small" style="display:grid;gap:6px;padding-top:8px">
+    <p style="margin:0">The <b>Refresh now</b> buttons in Films and Books ask GitHub to pull your feeds straight away instead of waiting up to 3 hours. Your sync token needs one extra permission for this:</p>
+    <p style="margin:0">On GitHub: your picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → click your Life Log token → <b>Edit</b>. Under <b>Repository access</b> choose <b>Only select repositories</b> and pick your Life Log repo. Under <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>. Keep <b>Gists</b> as it is, then save. The token itself doesn't change, so nothing needs re-entering.</p></div></details>
   <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p></section>
   <section class="panel"><h3>Install it</h3><div class="small" style="display:grid;gap:6px"><p style="margin:0"><b>iPhone:</b> in Safari, tap Share → Add to Home Screen.</p><p style="margin:0"><b>Mac:</b> in Safari (macOS Sonoma or later), choose File → Add to Dock. It gets its own window and icon, and works offline. In Chrome, use the install icon in the address bar.</p><p style="margin:0">Each installed copy needs your GitHub token once, in the sync box above.</p></div></section>
   <section class="panel"><h3>Import your Notes list</h3><p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
@@ -742,6 +770,37 @@ function comicBlock(it){const t=today();
       <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
   return `<div class="blk"><h3>Issues</h3><p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
     ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
+const DB_KEYS=['ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
+const linked=it=>DB_KEYS.some(k=>(it.ext||{})[k])||(!!it.img&&it.imgSrc!=='you');
+function unlinkItem(it){const keep={};for(const [k,v] of Object.entries(it.ext||{}))if(!DB_KEYS.includes(k))keep[k]=v;it.ext=keep;
+  if(it.imgSrc!=='you')it.img='';it.sub='';for(const k of ['pages','first','year','relAuto','relNote','eps','epsAt','seen','iss','issAt','seenI','grShelf'])delete it[k];
+  if(it.type==='book'&&it.page&&!it.pages)delete it.page}
+/* ---------- tickets: read the QR code from a screenshot, keep just the code, redraw it offline ---------- */
+const libs={};function loadScript(url){return libs[url]||(libs[url]=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=url;sc.onload=res;sc.onerror=()=>{delete libs[url];rej(new Error('offline'))};document.head.appendChild(sc)}))}
+async function fileToCanvas(file,max){const url=URL.createObjectURL(file);try{const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Not an image'));im.src=url});
+  const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(url)}}
+async function readQR(canvas){
+  if('BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes('qr_code')){const r=await new BarcodeDetector({formats:['qr_code']}).detect(canvas);if(r[0]&&r[0].rawValue)return r[0].rawValue}}catch{}}
+  await loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js');
+  for(const scale of [1,.6,1.6]){let c=canvas;if(scale!==1){c=document.createElement('canvas');c.width=Math.round(canvas.width*scale);c.height=Math.round(canvas.height*scale);c.getContext('2d').drawImage(canvas,0,0,c.width,c.height)}
+    const d=c.getContext('2d').getImageData(0,0,c.width,c.height);const r=window.jsQR(d.data,c.width,c.height,{inversionAttempts:'attemptBoth'});if(r&&r.data)return r.data}
+  return null}
+async function qrMatrix(text){await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');const q=window.qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let bits='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)bits+=q.isDark(r,c)?'1':'0';return {n,bits}}
+function qrSvg(t){const n=t.n,b=t.bits||'';if(!n||b.length!==n*n||/[^01]/.test(b))return '';let d='';for(let r=0;r<n;r++){let c=0;while(c<n){if(b[r*n+c]==='1'){let e=c;while(e<n&&b[r*n+e]==='1')e++;d+=`M${c+4} ${r+4}h${e-c}v1h-${e-c}z`;c=e}else c++}}
+  return `<svg viewBox="0 0 ${n+8} ${n+8}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="Ticket QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+function ticketView(t){return t.kind==='qr'?qrSvg(t):/^data:image\/(jpeg|png|webp);base64,/.test(t.img||'')?`<img src="${esc(t.img)}" alt="Ticket" style="width:100%;height:auto;display:block">`:''}
+async function addTickets(it,files){let ok=0,img=0;
+  for(const f of files){try{const c=await fileToCanvas(f,1800);let text=null;try{text=await readQR(c)}catch{}
+      let t;if(text){try{t={id:uid(),kind:'qr',...(await qrMatrix(text)),text}}catch{}}
+      if(!t){const s=await fileToCanvas(f,1100);t={id:uid(),kind:'img',img:s.toDataURL('image/jpeg',.8)};img++}else ok++;
+      it.tickets=[...(it.tickets||[]),t]}catch(e){toast("Couldn't read that file. Use a screenshot or photo of the ticket.")}}
+  put('items',it);if(ok||img)toast(ok&&!img?`Added ${ok} ticket${ok>1?'s':''}`:img&&!ok?"Couldn't find a QR code, so the picture was saved instead":`Added ${ok} QR ticket${ok>1?'s':''}, ${img} as pictures`)}
+function ticketBlock(it){const ts=it.tickets||[];
+  return `<div class="blk"><h3>Tickets</h3>${ts.length?`<div class="tix">${ts.map((t,n)=>`<div class="tick"><button class="tqr" data-act="ticket" data-id="${esc(it.id)}" data-n="${n}" aria-label="Show ticket ${n+1} full screen">${ticketView(t)}</button><div class="small muted" style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span>Ticket ${n+1}${t.kind==='img'?' · picture':''}</span><button class="qa danger" data-act="tdelt" data-id="${esc(it.id)}" data-n="${n}">Remove</button></div></div>`).join('')}</div>`:'<p class="muted small">Add a screenshot or photo of each ticket. The QR code is read and redrawn, so it works offline at the door.</p>'}
+    <label class="btn" style="display:inline-flex;align-items:center;margin-top:8px">Add ticket<input type="file" accept="image/*" multiple hidden data-addtix="${esc(it.id)}"></label></div>`}
+function showTicket(it,n){const ts=it.tickets||[],t=ts[n];if(!t)return;const o=document.createElement('div');o.id='tfull';o.className='tfull';o.dataset.id=it.id;o.dataset.n=n;
+  o.innerHTML=`<div class="tbox">${ticketView(t)}</div><div class="tmeta"><b>${esc(it.title)}</b><div>${esc([isDay(it.visit)?fmtDate(it.visit):'',it.venue].filter(Boolean).join(' · '))}${ts.length>1?` · Ticket ${n+1} of ${ts.length}`:''}</div></div><div class="tbtns">${ts.length>1?'<button class="btn" data-act="tnext">Next ticket</button>':''}<button class="btn pri" data-act="tclose">Done</button></div>`;
+  document.body.appendChild(o)}
 function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress(it);
   const lists=Object.values(S.lists).filter(l=>!l.type||l.type===it.type).sort((a,b)=>(!!a.type-!!b.type)||a.name.localeCompare(b.name));
   let extra='';
@@ -757,13 +816,15 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   if(it.type==='comic'){extra=comicBlock(it)}
   if(it.type==='book'){extra=`<div class="blk"><h3>Progress</h3><div class="form"><label class="f">Page<input type="number" inputmode="numeric" min="0" data-set="page" value="${esc(it.page||'')}"></label><label class="f">of<input type="number" inputmode="numeric" min="0" data-set="pages" value="${esc(it.pages||'')}"></label></div>${p!=null?`<br><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div><p class="small muted">${Math.round(p*100)}%${it.pdate?' · updated '+esc(fmtDate(it.pdate)):''}</p>`:''}</div>`}
   return `<div class="sh-top"><span class="small muted">${esc(T.name)}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <div class="hero"><div>${poster(it)}</div><div><h2>${esc(it.title)}</h2><p class="muted" style="margin:6px 0 10px">${esc(it.sub||'')}</p>
+  <div class="hero"><div>${poster(it)}</div><div><h2>${esc(it.title)}</h2><p class="muted" style="margin:6px 0 4px">${esc(it.sub||'')}</p>
+  ${linked(it)?`<p class="small" style="margin:0 0 10px">${view.unlinkAsk===it.id?`Remove the database link, cover and details? Your status, dates, notes and rating stay. <button class="qa danger" data-act="unlink" data-id="${esc(it.id)}">Remove</button> <button class="qa" data-act="unlinkno">Keep</button>`:`<button class="qa" data-act="attach" data-id="${esc(it.id)}">Wrong match? Find the right one</button> <button class="qa" data-act="unlinkask" data-id="${esc(it.id)}">Remove link</button>`}</p>`:''}
   <div class="links">${L.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join('')}</div>
   <div class="stars" role="group" aria-label="Your rating">${[1,2,3,4,5].map(n=>{const r=it.rating||0,f=r>=n?100:r>=n-.5?50:0;return `<span class="star" style="--f:${f}%">★<button data-act="rate" data-id="${esc(it.id)}" data-n="${n-.5}" aria-label="${n-.5} stars"></button><button data-act="rate" data-id="${esc(it.id)}" data-n="${n}" aria-label="${n} stars"></button></span>`}).join('')}<span class="small muted rnum">${it.rating?fmtRating(it.rating):'Tap the left half of a star for a half'}</span></div></div></div>
   <div class="seg" role="group" aria-label="Status">${stKeys(it.type).map(s=>`<button data-act="status" data-s="${s}" data-id="${esc(it.id)}" aria-pressed="${it.status===s}">${esc(stLabel(it.type,s))}</button>`).join('')}</div>
   ${it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length?`<p><button class="btn sm" data-act="allseen" data-id="${esc(it.id)}">Mark whole show watched</button></p>`:''}
   ${extra}
-  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">Finished on<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
+  ${['theatre','film','exhibition'].includes(it.type)?ticketBlock(it):''}
+  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">${{film:'Watched on',tv:'Finished on',theatre:'Seen on',exhibition:'Visited on'}[it.type]||'Finished on'}<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
   <div class="blk"><h3>Lists</h3>${lists.length?`<div class="chips">${lists.map(l=>`<button class="chip" data-act="tl" data-id="${esc(it.id)}" data-l="${esc(l.id)}" aria-pressed="${(it.lists||[]).includes(l.id)}">${esc(l.name)}</button>`).join('')}</div>`:'<p class="muted small">No lists yet. Make one on the <a href="#lists">Lists</a> page.</p>'}</div>
   <div class="blk" style="display:grid;gap:10px"><label class="f">Notes<textarea data-set="notes" placeholder="Who recommended it, where to watch, thoughts…">${esc(it.notes||'')}</textarea></label>
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
@@ -777,7 +838,7 @@ function itemFields(it){const f=[];
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
   if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`);
   if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`);
-  if(it.type==='theatre')f.push(dateField('Date, or run starts','date',it.date),dateField('Run ends','end',it.end));
+  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
   if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
   if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
@@ -964,6 +1025,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'close':closeSheet();break;
   case'next':markNext(it);break;
   case'nexti':markNextIssue(it);break;
+  case'ticket':showTicket(it,+b.dataset.n||0);break;
+  case'tdelt':{const n=+b.dataset.n;if(b.dataset.armed){it.tickets=(it.tickets||[]).filter((_,k)=>k!==n);put('items',it)}else{b.dataset.armed=1;b.textContent='Tap again to remove'}break}
+  case'tclose':$('#tfull')&&$('#tfull').remove();break;
+  case'tnext':{const o=$('#tfull');const id2=o.dataset.id,n2=(+o.dataset.n+1)%(S.items[id2].tickets||[]).length;o.remove();showTicket(S.items[id2],n2);break}
+  case'unlinkask':view.unlinkAsk=id;renderSheet();break;
+  case'unlinkno':view.unlinkAsk=null;renderSheet();break;
+  case'unlink':view.unlinkAsk=null;unlinkItem(it);put('items',it);toast('Link removed');break;
+  case'feednow':refreshFeedsNow();break;
   case'gametest':{const m=$('#gamemsg');m.textContent='Testing…';const tests=[];if(cfg.gb)tests.push(['Giant Bomb',gbSearch]);if(cfg.rawg)tests.push(['RAWG',rawgSearch]);
     Promise.all(tests.map(([n,fn])=>fn('Hades').then(r=>`${n}: working (${r.length} results for "Hades")`).catch(err=>`${n}: not working (${err.message})`))).then(x=>m.textContent=x.join(' · '));break}
   case'iss':{it.seenI={...(it.seenI||{})};const k=b.dataset.ep;if(it.seenI[k])delete it.seenI[k];else it.seenI[k]=1;if(it.status==='want')it.status='doing';put('items',it);break}
@@ -989,7 +1058,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'atype':view.sheet.type=b.dataset.t;view.sheet.results=null;$('#sheet').innerHTML=addSheet();if(view.sheet.q)runSearch();break;
   case'astatus':view.sheet.status=b.dataset.s;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));break;
   case'pick':{const s=view.sheet,r=s.results[+b.dataset.i];
-    if(s.attach){const t=S.items[s.attach];t.title=r.title;t.sub=r.sub||t.sub;t.img=r.img||t.img;t.ext={...(t.ext||{}),...r.ext};if(r.pages&&!t.pages)t.pages=r.pages;if(r.first)t.first=r.first;t.imgSrc='';if(r.year)t.year=r.year;put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
+    if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
     else{const n=newItem(s.type,r,s.status||'want',s.list);toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
   case'manual':{const s=view.sheet;const n=newItem(s.type,{title:s.q},s.status||'want',s.list);toast('Added '+n.title);closeSheet();break}
   case'sadd':case'saddall':{const t=b.dataset.t;const sg=suggestions(t).filter(x=>a==='saddall'||x.key===b.dataset.k);for(const x of sg)newItem(t,x.r,x.status);toast(sg.length>1?`Added ${sg.length}`:'Added');applyFeeds();renderAll();break}
@@ -1051,6 +1120,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
   if(t.dataset.tset){const k=S.tasks[t.dataset.id];if(!k)return;const v=t.value;if(t.dataset.tset==='text'&&!v.trim())return;if((k[t.dataset.tset]||'')===v)return;k[t.dataset.tset]=v;put('tasks',k);return}
   if(t.dataset.fset){const f=S.friends[t.dataset.id];let v=t.value;if(t.dataset.fset==='last'&&v===(f.last||''))return;if(t.dataset.fset==='every')v=+v;f[t.dataset.fset]=v;if(t.dataset.fset==='last'&&v)f.log=[...new Set([...(f.log||[]),v])].sort();put('friends',f)}
+  if(t.dataset.addtix&&t.files.length){const it2=S.items[t.dataset.addtix];if(it2){toast('Reading ticket…');addTickets(it2,[...t.files])}return}
   if(t.id==='restore'&&t.files[0]){t.files[0].text().then(x=>{S=merge(S,normalize(JSON.parse(x)));persist();renderAll();toast('Backup merged in')}).catch(()=>toast('That file could not be read'))}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=new FormData(f);
   if(f.classList.contains('subadd')){const t=S.tasks[f.dataset.id],n=String(d.get('n')).trim();if(t&&n){t.subs=[...(t.subs||[]),{id:uid(),text:n,done:false}];put('tasks',t);setTimeout(()=>{const i=document.querySelector(`.subadd[data-id="${t.id}"] input`);i&&i.focus()},0)}return}
@@ -1102,9 +1172,15 @@ function applyUpdate(){if(!updWaiting)return;const busy=view.sheet||(document.ac
   if(!busy){persist();location.reload()}else toast('A new version of Life Log is ready',null,()=>{persist();location.reload()})}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 setInterval(()=>{if(!document.hidden)checkUpdate()},30*6e4);setTimeout(()=>checkUpdate(true),3000);
+/* ---------- one-off tidy-ups for data from earlier versions ---------- */
+function migrate(){let ch=false;
+  for(const it of items()){
+    if(it.type==='theatre'&&!it.mig1&&(it.status==='doing'||it.status==='done')&&isDay(it.date)&&!it.end&&!it.visit){it.visit=it.date;if(it.status==='done'&&!it.doneDate)it.doneDate=it.date;delete it.date;it.mig1=1;it.u=now();ch=true}
+  }
+  if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-applyFeeds();applyLocg();renderAll();loadFeeds();sync();
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
