@@ -294,7 +294,11 @@ const GIST_FILE='tracker.json',GIST_DESC='Shelf tracker data';
 let syncing=false,syncTimer=null,syncErr='';
 function scheduleSync(d=2500){clearTimeout(syncTimer);syncTimer=setTimeout(sync,d);pill()}
 async function gh(path,opts={}){const r=await fetch('https://api.github.com'+path,{...opts,cache:'no-store',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json',...(opts.body?{'Content-Type':'application/json'}:{})}});
-  if(!r.ok){let m='';try{m=(await r.json()).message}catch{}throw new Error('GitHub '+r.status+(m?': '+m:''))}return r.json()}
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch{}
+    if(r.status===401)throw new Error("GitHub didn't accept this device's token. It may have been deleted, replaced or expired: paste your current token below.");
+    if(r.status===403&&/rate limit/i.test(m))throw new Error('GitHub is rate-limiting requests for a few minutes. Sync will retry.');
+    if(r.status===404&&path.startsWith('/gists/'))throw new Error("This device's sync file wasn't found. Tap Check sync to find the right one.");
+    throw new Error('GitHub '+r.status+(m?': '+m:''))}return r.json()}
 async function pullGist(){const g=await gh('/gists/'+cfg.gist);const f=g.files&&g.files[GIST_FILE];if(!f)return blank();
   const txt=f.truncated?await (await fetch(f.raw_url,{cache:'no-store'})).text():f.content;try{return normalize(JSON.parse(txt||'{}'))}catch{return blank()}}
 async function sync(){
@@ -317,9 +321,25 @@ function pill(){const p=$('#syncpill');if(!p)return;const pend=seq!==syncedSeq;l
   else if(pend)txt='Waiting to sync';
   else{txt='Synced';cls='ok'}
   p.className='pill '+cls;p.querySelector('span').textContent=txt;p.title=syncErr||''}
+async function lifeLogGists(){let all=[];for(let pg=1;pg<=5;pg++){const l=await gh(`/gists?per_page=100&page=${pg}`);all=all.concat(l);if(l.length<100)break}
+  return all.filter(g=>g.description===GIST_DESC&&g.files&&g.files[GIST_FILE]).sort((a,b)=>a.created_at.localeCompare(b.created_at))}
+async function checkSync(){const say=t=>{view.syncMsg=t;const m=$('#syncmsg');if(m)m.textContent=t};
+  if(!cfg.token){say('Paste your token above first.');return}if(!navigator.onLine){say("You're offline.");return}
+  say('Checking…');
+  try{const gs=await lifeLogGists();
+    if(!gs.length){say('No sync file found for this token, so a new one will be made.');delete cfg.gist;saveCfg();say(await connect(cfg.token));renderAll();return}
+    const main=gs[0];let merged=0;
+    if(gs.length>1){/* two devices made separate files: fold the others into the oldest */
+      for(const g of gs.slice(1)){const full=await gh('/gists/'+g.id);const f=full.files[GIST_FILE];const txt=f.truncated?await (await fetch(f.raw_url,{cache:'no-store'})).text():f.content;
+        try{S=merge(S,normalize(JSON.parse(txt||'{}')));merged++}catch{}
+        await gh('/gists/'+g.id,{method:'PATCH',body:JSON.stringify({description:'Life Log data (old copy, merged into '+main.id.slice(0,6)+')'})})}
+      persist()}
+    const moved=cfg.gist!==main.id;cfg.gist=main.id;saveCfg();syncErr='';await sync();
+    say(`Sync file ${main.id.slice(0,6)} · ${Object.keys(S.items).length} things, ${Object.keys(S.tasks).length} tasks, ${Object.keys(S.friends).length} friends.${merged?` Found ${merged} extra sync file${merged>1?'s':''} from another device and merged ${merged>1?'them':'it'} in.`:''}${moved&&!merged?' This device was pointing at the wrong file and has been switched.':''} ${syncErr?'Problem: '+syncErr:'All good.'} Check the same code shows on your other devices.`);renderAll()}
+  catch(e){say('Check failed: '+e.message)}}
 async function connect(token){
   cfg.token=token.trim();saveCfg();
-  const list=await gh('/gists?per_page=100');const found=list.find(g=>g.description===GIST_DESC&&g.files[GIST_FILE]);
+  const found=(await lifeLogGists())[0];
   if(found){cfg.gist=found.id;saveCfg();await sync();return 'Found your existing data and merged it with this device.'}
   const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:GIST_DESC,public:false,files:{[GIST_FILE]:{content:JSON.stringify(S)}}})});
   cfg.gist=g.id;saveCfg();syncedSeq=seq;ls.set('shelf.syncedSeq',seq);cfg.last=now();saveCfg();pill();return 'Created a private gist for your data. Sync is on.'}
@@ -727,7 +747,9 @@ function vAdmin(){if(view.tcat&&!S.tcats[view.tcat])view.tcat=null;const cats=ca
 function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB'):'never';const fd=feeds&&feeds.updated?new Date(feeds.updated).toLocaleString('en-GB'):'';
   return `<div class="head"><h1>Setup</h1></div><div class="cols">
   <section class="panel"><h3>Sync between devices</h3><p class="muted small">Your data is always saved on this device first, so the app works offline. With a GitHub token it also syncs to a private gist, and changes made offline are pushed when you reconnect.</p>
-  ${cfg.gist?`<p>Syncing. Last sync: <b>${esc(last)}</b>${syncErr?`<br><span class="over">${esc(syncErr)}</span>`:''}</p><div class="form"><button class="btn" data-act="syncnow">Sync now</button><button class="btn danger" data-act="unlink">Stop syncing on this device</button></div>`
+  ${cfg.gist?`<p>Syncing with file <b>${esc(cfg.gist.slice(0,6))}</b>. Last sync: <b>${esc(last)}</b>${syncErr?`<br><span class="over">${esc(syncErr)}</span>`:''}</p>
+  ${syncErr&&/token/.test(syncErr)?`<form id="newtoken" class="form" style="margin-bottom:8px"><input type="password" name="t" placeholder="Paste your current GitHub token" aria-label="New GitHub token" autocomplete="off" required><button class="btn pri">Use this token</button></form>`:''}
+  <div class="form"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="synccheck">Check sync</button><button class="btn danger" data-act="syncoff">Stop syncing on this device</button></div><p class="small ${view.syncMsg?'':'muted'}" id="syncmsg">${esc(view.syncMsg||"Every device should show the same file code. If they don't, tap Check sync on each one.")}</p>`
   :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}</section>
   <section class="panel"><h3>Comics</h3><p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
   <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
@@ -1107,7 +1129,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
     b.dataset.d==='-1'?box.insertBefore(row,sib):box.insertBefore(sib,row);applyOrder(box.dataset.coll,box.dataset.ctx,[...box.children].map(x=>x.dataset.id),row.dataset.id);break}
   case'tclear':for(const t of Object.values(S.tasks))if(t.done){delete S.tasks[t.id];S.del[t.id]=now()}persist();renderAll();break;
   case'syncnow':sync();break;
-  case'unlink':delete cfg.token;delete cfg.gist;saveCfg();renderAll();break;
+  case'syncoff':delete cfg.token;delete cfg.gist;saveCfg();renderAll();break;
+  case'synccheck':checkSync();break;
   case'export':{const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const u=URL.createObjectURL(blob);const x=document.createElement('a');x.href=u;x.download='life-log-backup-'+today()+'.json';document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);break}
   }});
 function inlineRename(b,l,coll='lists'){const inp=document.createElement('input');inp.type='text';inp.value=l.name;inp.style.maxWidth='280px';b.replaceWith(inp);inp.focus();inp.select();
@@ -1146,6 +1169,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='gamekeys'){cfg.gb=String(d.get('gb')||'').trim();cfg.rawg=String(d.get('rawg')||'').trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='cvkey'){cfg.cv=String(d.get('k')).trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
+  if(f.id==='newtoken'){cfg.token=String(d.get('t')).trim();saveCfg();syncErr='';await checkSync();renderAll();return}
   if(f.id==='connect'){const m=$('#cmsg');m.textContent='Connecting…';try{m.textContent=await connect(String(d.get('t')));renderAll()}catch(err){delete cfg.token;saveCfg();m.textContent='Could not connect: '+err.message}return}
   if(f.id==='impnote'){const x=String(d.get('x')||'');if(!x.trim())return;const data=parseNote(x);if(!data.media.length&&!data.tasks.length&&!data.friends.length&&!data.groups.length){toast("Couldn't find any headings or items in that");return}
     view.imp={data,filter:'all',open:null};location.hash='import';setTimeout(runLookups,50);return}
