@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -243,6 +244,61 @@ def letterboxd(user):
     return out
 
 
+# ---------- Metron: upcoming comic issues ----------
+
+METRON = 'https://metron.cloud/api/issue/'
+RELEASES_OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'data', 'releases.json')
+
+
+def metron_upcoming(token, weeks=10):
+    """Every issue Metron lists from last week to `weeks` ahead, as [series, number, store date, year began]."""
+    start = date.fromordinal(date.today().toordinal() - 8)
+    end = date.fromordinal(date.today().toordinal() + weeks * 7)
+    url = METRON + '?' + urllib.parse.urlencode({'store_date_range_after': start.isoformat(), 'store_date_range_before': end.isoformat()})
+    out, pages = [], 0
+    while url and pages < 80:
+        req = urllib.request.Request(url, headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json', 'User-Agent': 'LifeLog/1.0 (personal reading tracker)'})
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                d = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and pages < 79:
+                time.sleep(int(e.headers.get('Retry-After') or 20)); continue
+            if e.code in (401, 403):
+                raise RuntimeError('Metron rejected the token (check the METRON_TOKEN secret)')
+            raise
+        for it in d.get('results') or []:
+            ser = it.get('series') or {}
+            name = ser.get('name') if isinstance(ser, dict) else str(ser)
+            if name and it.get('number') and it.get('store_date'):
+                out.append([name, str(it['number']), it['store_date'], (ser.get('year_began') if isinstance(ser, dict) else None)])
+        url = d.get('next'); pages += 1
+        time.sleep(3.2)  # stay under 20 requests a minute
+    return out
+
+
+def write_releases(prev_path=RELEASES_OUT):
+    token = os.environ.get('METRON_TOKEN', '').strip()
+    try:
+        with open(prev_path) as f:
+            prev = json.load(f)
+    except Exception:
+        prev = {}
+    data = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'source': 'Metron'}
+    if not token:
+        data.update(ok=False, error='METRON_TOKEN not set', list=prev.get('list', []))
+    else:
+        try:
+            lst = metron_upcoming(token)
+            data.update(ok=True, list=lst)
+            print(f'Metron: {len(lst)} upcoming issues')
+        except Exception as e:
+            print('Metron failed:', e, file=sys.stderr)
+            data.update(ok=False, error=f'Last pull failed: {e}', list=prev.get('list', []))
+    with open(prev_path, 'w') as f:
+        json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+
+
 # ---------- main ----------
 
 def previous():
@@ -322,3 +378,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+    write_releases()
