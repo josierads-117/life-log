@@ -32,6 +32,15 @@ jobs:
           LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
           METRON_TOKEN: ${{ secrets.METRON_TOKEN || vars.METRON_TOKEN }}
 
+      - name: Pull theatre and exhibition listings (Data Thistle)
+        continue-on-error: true
+        run: python3 scripts/datathistle.py
+        env:
+          DATATHISTLE_TOKEN: ${{ secrets.DATATHISTLE_TOKEN }}
+          DATATHISTLE_TOWN: ${{ vars.DATATHISTLE_TOWN }}
+          DATATHISTLE_TAGS_THEATRE: ${{ vars.DATATHISTLE_TAGS_THEATRE }}
+          DATATHISTLE_TAGS_EXHIBITION: ${{ vars.DATATHISTLE_TAGS_EXHIBITION }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
