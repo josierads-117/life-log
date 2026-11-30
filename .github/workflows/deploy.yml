@@ -30,7 +30,7 @@ jobs:
         env:
           GOODREADS_USER_ID: ${{ vars.GOODREADS_USER_ID }}
           LETTERBOXD_USER: ${{ vars.LETTERBOXD_USER }}
-          METRON_TOKEN: ${{ secrets.METRON_TOKEN }}
+          METRON_TOKEN: ${{ secrets.METRON_TOKEN || vars.METRON_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
