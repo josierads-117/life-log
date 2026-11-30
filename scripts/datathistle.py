@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Pull UK theatre and exhibition listings from Data Thistle into app/data/listings.json.
+
+Runs in GitHub Actions. Configure with:
+  DATATHISTLE_TOKEN  (repo secret) access token from api.datathistle.com/account
+  DATATHISTLE_TOWN   (optional variable) town or towns to cover, comma separated. Default: London
+  DATATHISTLE_TAGS_THEATRE / DATATHISTLE_TAGS_EXHIBITION  (optional variables) tags to search,
+                     comma separated, if the defaults find nothing
+
+The app uses the file offline: to search when adding a show or exhibition, to fill in
+pictures, venues, run dates and booking links on things you already track, and to list
+what's on at your venues.
+
+The whole list is fetched at most once a day; in between, the last copy is reused.
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+API = 'https://api.datathistle.com/v1'
+OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'data', 'listings.json')
+DAYS_AHEAD = 180
+MAX_PAGES = 60          # per tag and town: 60 x 20 = 1,200 events
+MAX_PLACE_LOOKUPS = 200
+FIELDS = ['event_id', 'name', 'schedules', 'website', 'tags', 'links', 'images']
+DEFAULT_TAGS = {
+    'theatre': ['theatre'],
+    'exhibition': ['art', 'exhibitions', 'visual art', 'museums'],
+}
+IMG_RE = re.compile(r'^https?://\S+', re.I)
+
+
+def iso(dt):
+    return dt.strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+
+class DT:
+    def __init__(self, token):
+        self.token = token
+        self.calls = 0
+
+    def get(self, path, params=None):
+        url = API + path + ('?' + urllib.parse.urlencode(params, doseq=True) if params else '')
+        for attempt in range(4):
+            req = urllib.request.Request(url, headers={'Authorization': f'Bearer {self.token}', 'Accept': 'application/json',
+                                                       'User-Agent': 'LifeLog/1.0 (personal tracker)'})
+            try:
+                self.calls += 1
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < 3:
+                    time.sleep(int(e.headers.get('Retry-After') or 15)); continue
+                if e.code in (401, 403):
+                    raise RuntimeError(f'Data Thistle rejected the token (HTTP {e.code}). Check the DATATHISTLE_TOKEN secret')
+                if e.code >= 500 and attempt < 3:
+                    time.sleep(5); continue
+                body = e.read()[:300].decode('utf-8', 'replace')
+                raise RuntimeError(f'HTTP {e.code} for {path}: {body}')
+        raise RuntimeError('Data Thistle kept rate limiting')
+
+
+def rows(d):
+    """The API may return a bare list or wrap it."""
+    if isinstance(d, list):
+        return d
+    if isinstance(d, dict):
+        for k in ('data', 'results', 'events', 'items', 'places'):
+            if isinstance(d.get(k), list):
+                return d[k]
+    return []
+
+
+def urls_in(x, depth=0):
+    """Every https URL inside an images structure, largest-sounding first."""
+    found = []
+    if depth > 4:
+        return found
+    if isinstance(x, str):
+        if IMG_RE.match(x):
+            found.append((0, x))
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            for score, u in urls_in(v, depth + 1):
+                kl = str(k).lower()
+                bonus = 3 if any(w in kl for w in ('original', 'large', 'full')) else 1 if kl in ('url', 'src', 'href') else -2 if any(w in kl for w in ('thumb', 'small', 'tiny')) else 0
+                found.append((score + bonus, u))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            found += [(s - i * 0.01, u) for s, u in urls_in(v, depth + 1)]
+    return found
+
+
+def best_image(images):
+    c = sorted(urls_in(images), key=lambda p: -p[0])
+    return c[0][1] if c else ''
+
+
+def day(ts):
+    return str(ts or '')[:10] if re.match(r'\d{4}-\d{2}-\d{2}', str(ts or '')) else ''
+
+
+def link_of(links, kind):
+    for l in links or []:
+        if isinstance(l, dict) and kind in str(l.get('type', '')).lower() and IMG_RE.match(str(l.get('url', ''))):
+            return l['url']
+    return ''
+
+
+def place_of(s):
+    p = s.get('place') if isinstance(s.get('place'), dict) else {}
+    pid = s.get('place_id') or p.get('place_id') or p.get('id') or ''
+    addr = p.get('address') if isinstance(p.get('address'), dict) else {}
+    return pid, p.get('name') or '', p.get('town') or addr.get('town') or ''
+
+
+def compact(ev, kind):
+    """One event as a short record: the app only needs this much."""
+    scheds = []
+    for s in ev.get('schedules') or []:
+        if not isinstance(s, dict):
+            continue
+        perfs = [p for p in (s.get('performances') or []) if isinstance(p, dict)]
+        dates = sorted(d for d in [day(p.get('ts')) for p in perfs] + [day(s.get('start_ts')), day(s.get('end_ts'))] if d)
+        book = ''
+        for p in perfs:
+            book = link_of(p.get('links'), 'booking')
+            if book:
+                break
+        pid, pname, town = place_of(s)
+        scheds.append({'p': pid, 'v': pname, 't': town, 's': dates[0] if dates else '', 'e': dates[-1] if dates else '',
+                       'b': book or link_of(s.get('links'), 'booking'), 'n': len(perfs)})
+    return {'i': ev.get('event_id') or ev.get('id') or '', 'n': (ev.get('name') or '').strip(), 'k': kind,
+            'img': best_image(ev.get('images')), 'w': ev.get('website') or link_of(ev.get('links'), 'website') or '',
+            'g': [t for t in (ev.get('tags') or []) if isinstance(t, str)][:8], 'sc': scheds}
+
+
+def shape(x, depth=0):
+    """Field names only (no values), printed so a format change is easy to spot in the log."""
+    if depth > 4:
+        return '…'
+    if isinstance(x, dict):
+        return {k: shape(v, depth + 1) for k, v in list(x.items())[:25]}
+    if isinstance(x, list):
+        return [shape(x[0], depth + 1)] if x else []
+    return type(x).__name__
+
+
+def fetch_kind(api, kind, tags, towns, start, end, log):
+    out = {}
+    for tag in tags:
+        got = 0
+        for town in towns:
+            for page in range(1, MAX_PAGES + 1):
+                params = {'tags': [tag], 'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'page': page,
+                          'order': 'name', 'fields': FIELDS}
+                if town:
+                    params['town'] = town
+                batch = rows(api.get('/events', params))
+                if page == 1 and batch and 'shape' not in log:
+                    log['shape'] = shape(batch[0])
+                for ev in batch:
+                    if isinstance(ev, dict):
+                        c = compact(ev, kind)
+                        if c['i'] and c['n'] and c['i'] not in out:
+                            out[c['i']] = c
+                            got += 1
+                if len(batch) < 20:
+                    break
+                time.sleep(0.4)
+        log['tags'].append(f'{kind} "{tag}": {got}')
+        # The first tag that finds things is enough for theatre; exhibitions are spread over several
+        if got and kind == 'theatre':
+            break
+    return out
+
+
+def common_tags(api, towns, start, end):
+    """When a tag finds nothing, show which tags are in use so the right ones can be set."""
+    c = Counter()
+    params = {'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'fields': ['event_id', 'tags']}
+    if towns and towns[0]:
+        params['town'] = towns[0]
+    for page in (1, 2, 3):
+        for ev in rows(api.get('/events', {**params, 'page': page})):
+            c.update(t for t in (ev.get('tags') or []) if isinstance(t, str))
+    return ', '.join(t for t, _ in c.most_common(40))
+
+
+def fill_places(api, events, places, log):
+    need = {s['p'] for e in events for s in e['sc'] if s['p'] and not s['v'] and s['p'] not in places}
+    looked = 0
+    for pid in list(need)[:MAX_PLACE_LOOKUPS]:
+        for path in (f'/place/{pid}', f'/places/{pid}'):
+            try:
+                d = api.get(path)
+                d = d[0] if isinstance(d, list) and d else d
+                if isinstance(d, dict):
+                    addr = d.get('address') if isinstance(d.get('address'), dict) else {}
+                    places[pid] = [d.get('name') or '', d.get('town') or addr.get('town') or '']
+                    looked += 1
+                    break
+            except RuntimeError as e:
+                if 'token' in str(e):
+                    raise
+        time.sleep(0.3)
+    for e in events:
+        for s in e['sc']:
+            if s['p'] in places and not s['v']:
+                s['v'], s['t'] = places[s['p']][0], s['t'] or places[s['p']][1]
+    if need:
+        log['places'] = f'{looked} of {len(need)} venues looked up'
+
+
+def previous():
+    try:
+        with open(OUT) as f:
+            return json.load(f)
+    except Exception:
+        pass
+    repo = os.environ.get('GITHUB_REPOSITORY', '')
+    if '/' in repo:
+        owner, name = repo.split('/', 1)
+        try:
+            req = urllib.request.Request(f'https://{owner.lower()}.github.io/{name}/data/listings.json', headers={'User-Agent': 'LifeLog/1.0'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except Exception:
+            pass
+    return {}
+
+
+def split(v):
+    return [x.strip() for x in (v or '').split(',') if x.strip()]
+
+
+def main():
+    token = os.environ.get('DATATHISTLE_TOKEN', '').strip()
+    towns = split(os.environ.get('DATATHISTLE_TOWN')) or ['London']
+    tags = {k: split(os.environ.get(f'DATATHISTLE_TAGS_{k.upper()}')) or v for k, v in DEFAULT_TAGS.items()}
+    prev = previous()
+    now = datetime.now(timezone.utc)
+    cfgsig = json.dumps([towns, tags], sort_keys=True)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+
+    def write(d):
+        with open(OUT, 'w') as f:
+            json.dump(d, f, ensure_ascii=False, separators=(',', ':'))
+
+    if not token:
+        write({**prev, 'ok': False, 'error': 'DATATHISTLE_TOKEN not set'})
+        print('Data Thistle: skipped, no DATATHISTLE_TOKEN (add it under Settings → Secrets and variables → Actions)')
+        return
+    try:
+        age = now - datetime.fromisoformat(prev['fetched'])
+    except Exception:
+        age = timedelta(days=99)
+    if prev.get('ok') and prev.get('cfg') == cfgsig and age < timedelta(hours=20) and os.environ.get('GITHUB_EVENT_NAME') != 'push':
+        write(prev)
+        print(f'Data Thistle: reusing today\'s list ({len(prev.get("events", []))} events, refreshed daily)')
+        return
+
+    api = DT(token)
+    log = {'tags': []}
+    start, end = now, now + timedelta(days=DAYS_AHEAD)
+    try:
+        events = {}
+        for kind in ('theatre', 'exhibition'):
+            for k, v in fetch_kind(api, kind, tags[kind], towns, start, end, log).items():
+                events.setdefault(k, v)
+        events = list(events.values())
+        places = dict(prev.get('places') or {})
+        fill_places(api, events, places, log)
+        events.sort(key=lambda e: e['n'].lower())
+        data = {'ok': True, 'source': 'Data Thistle', 'fetched': now.isoformat(timespec='seconds'), 'cfg': cfgsig,
+                'towns': towns, 'events': events, 'places': places, 'note': '; '.join(log['tags'] + ([log['places']] if 'places' in log else []))}
+        print(f'Data Thistle: {sum(e["k"] == "theatre" for e in events)} theatre, {sum(e["k"] == "exhibition" for e in events)} exhibitions '
+              f'in {", ".join(towns)} ({api.calls} requests). {data["note"]}')
+        print('Data Thistle: with pictures', sum(1 for e in events if e['img']), '· with venue', sum(1 for e in events if any(s['v'] for s in e['sc'])),
+              '· with dates', sum(1 for e in events if any(s['s'] for s in e['sc'])))
+        if 'shape' in log:
+            print('Data Thistle event fields:', json.dumps(log['shape'])[:1500])
+        if any(': 0' in t for t in log['tags']):
+            try:
+                print('Data Thistle tags in use:', common_tags(api, towns, start, end))
+            except Exception as e:
+                print('Data Thistle tag check failed:', e)
+        write(data)
+    except Exception as e:
+        print('Data Thistle failed:', e, file=sys.stderr)
+        write({**prev, 'ok': bool(prev.get('events')), 'error': f'Last pull failed: {e}'})
+
+
+if __name__ == '__main__':
+    main()
