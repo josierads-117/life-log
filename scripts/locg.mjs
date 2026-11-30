@@ -62,9 +62,32 @@ function splitIssue(name) {
   return m ? { series: m[1].trim(), num: m[2] } : { series: String(name || '').trim(), num: '' };
 }
 
+/* Everything coming out in the next couple of months, from League of Comic Geeks' public
+   new-releases lists (no account needed). Only regular issues and annuals, not variants. */
+async function upcomingReleases(cg, prev) {
+  const rel = [];
+  const now = new Date();
+  let failed = 0, lastErr = '';
+  for (let w = -1; w <= 9; w++) {
+    const week = wednesdayOf(new Date(now.getTime() + w * 7 * 864e5));
+    try {
+      const list = await cg.fetchReleases(week, { filter: [cg.FilterTypes.Regular, cg.FilterTypes.Annual] });
+      for (const c of list) { const { series, num } = splitIssue(c.name); if (num) rel.push([series, num, week]); }
+    } catch (e) { failed++; lastErr = e.message; }
+  }
+  if (!rel.length && failed) return { ok: false, error: `Release lists failed: ${lastErr}`, list: prev.releases || [] };
+  return { ok: true, list: rel };
+}
+
 async function main() {
   const prev = await previous();
   const out = { updated: new Date().toISOString().slice(0, 19) + 'Z' };
+  try {
+    const cg = await import('comicgeeks');
+    const r = await upcomingReleases(cg, prev);
+    out.releases = r.list; out.releasesOk = r.ok; if (!r.ok) out.releasesError = r.error;
+    console.log(`League of Comic Geeks releases: ${r.list.length} issues over the next ten weeks${r.ok ? '' : ' (' + r.error + ')'}`);
+  } catch (e) { out.releases = prev.releases || []; out.releasesOk = false; out.releasesError = e.message; }
   if (!user) {
     out.ok = false; out.error = 'LOCG_USER not set';
   } else {
@@ -97,7 +120,8 @@ async function main() {
       console.log(`League of Comic Geeks: ${pulls.length} pulls, ${out.series.length} series in collection, ${out.wish.length} on wish list`);
     } catch (e) {
       console.error('League of Comic Geeks failed:', e.message);
-      Object.assign(out, prev, { ok: !!(prev.pulls || prev.series), error: `Last pull failed: ${e.message}`, updated: out.updated });
+      const keep = { releases: out.releases, releasesOk: out.releasesOk, releasesError: out.releasesError };
+      Object.assign(out, prev, keep, { ok: !!(prev.pulls || prev.series), error: `Last pull failed: ${e.message}`, updated: out.updated });
     }
   }
   await mkdir(dirname(OUT), { recursive: true });
