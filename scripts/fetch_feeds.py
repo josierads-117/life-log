@@ -156,13 +156,12 @@ def progress_from_text(text):
 def update_date(text, today=None):
     today = today or date.today()
     text = re.sub(r'\s+', ' ', text or '').strip()
-    for fmt in ('%B %d, %Y', '%b %d, %Y', '%B %d', '%b %d'):
+    for fmt in ('%B %d, %Y', '%b %d, %Y', '%B %d %Y', '%b %d %Y'):
         try:
-            d = datetime.strptime(text, fmt).date()
+            d = datetime.strptime(text if '%Y' in fmt and ',' in fmt else f'{text} {today.year}', fmt).date()
         except ValueError:
             continue
-        if '%Y' not in fmt:
-            d = d.replace(year=today.year)
+        if ',' not in fmt:
             if d > today:
                 d = d.replace(year=today.year - 1)
         return d.isoformat()
@@ -287,6 +286,7 @@ def write_releases(prev_path=RELEASES_OUT):
     data = {'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'source': 'Metron'}
     if not token:
         data.update(ok=False, error='METRON_TOKEN not set', list=prev.get('list', []))
+        print('Metron: skipped, no METRON_TOKEN (add it under Settings → Secrets and variables → Actions)')
     else:
         try:
             lst = metron_upcoming(token)
