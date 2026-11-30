@@ -365,6 +365,40 @@ async function refreshFeedsNow(){const r=repoFromSite();if(!r){toast('Only works
 const seriesKey=n=>norm(String(n||'').replace(/\s*\((19|20)\d\d\)\s*$/,'').replace(/\s+vol(ume)?\.?\s*\d+$/i,''));
 let rels=ls.get('shelf.releases',null);
 async function loadReleases(){try{const r=await fetch('data/releases.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;rels=await r.json();ls.set('shelf.releases',rels);renderAll()}catch{}}
+/* Data Thistle listings: theatre and exhibitions, fetched daily by the GitHub workflow (offline via the service worker) */
+let lst=null;
+async function loadListings(){try{const r=await fetch('data/listings.json?t='+Math.floor(now()/36e5),{cache:'no-store'});if(!r.ok)return;lst=await r.json();if(applyListings())persist();renderAll()}catch{}}
+const DT_KIND={theatre:'theatre',exhibition:'exhibition'};
+const vMatch=(a,b)=>{a=norm(a).replace(/^the /,'');b=norm(b).replace(/^the /,'');return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
+function dtSum(e,venue){let sc=(e.sc||[]).filter(s=>s.s||s.v);if(venue){const m=sc.filter(s=>vMatch(s.v,venue));if(m.length)sc=m}
+  const t=today(),live=sc.filter(s=>!s.e||s.e>=t);if(live.length)sc=live;
+  const ds=sc.map(s=>s.s).filter(Boolean).sort(),de=sc.map(s=>s.e).filter(Boolean).sort();const vs=[...new Set(sc.map(s=>s.v).filter(Boolean))];
+  return {start:ds[0]||'',end:de[de.length-1]||'',venue:vs.length===1?vs[0]:'',venues:vs,book:(sc.find(s=>s.b)||{}).b||''}}
+function dtRes(e,type){const x=dtSum(e);const d=x.start&&x.end&&x.start!==x.end?fmtD(x.start)+' – '+fmtD(x.end):x.start?fmtD(x.start):'';
+  return {title:e.n,sub:[x.venue||(x.venues.length>1?x.venues.length+' venues':''),d].filter(Boolean).join(' · '),img:e.img||'',ext:{dt:e.i},dtE:e,src:'Data Thistle'}}
+function dtSearch(type,q){const k=DT_KIND[type];if(!lst||!lst.events||!k)return [];const w=norm(q).split(' ').filter(Boolean);if(!w.length)return [];
+  return lst.events.filter(e=>e.k===k||(type==='exhibition'&&e.k!=='theatre')).filter(e=>{const n=norm(e.n+' '+(e.sc||[]).map(s=>s.v).join(' '));return w.every(x=>n.includes(x))})
+    .sort((a,b)=>(norm(b.n)===norm(q))-(norm(a.n)===norm(q))||(norm(b.n).startsWith(norm(q)))-(norm(a.n).startsWith(norm(q))))
+    .slice(0,10).map(e=>dtRes(e,type))}
+/* fill in blanks only: never overwrite dates, venues or pictures you set yourself */
+function applyDt(it,e){const x=dtSum(e,it.venue);let ch=false;const set=(k,v)=>{if(v&&!it[k]){it[k]=v;ch=true}};
+  it.ext=it.ext||{};if(it.ext.dt!==e.i){it.ext.dt=e.i;delete it.ext.dtNo;ch=true}
+  if(x.book&&it.ext.book!==x.book){it.ext.book=x.book;ch=true}if(e.w&&it.ext.dtWeb!==e.w){it.ext.dtWeb=e.w;ch=true}
+  if(e.img&&!it.img){it.img=e.img;it.imgSrc='';ch=true}
+  set('venue',x.venue);
+  if(it.type==='theatre'){set('date',x.start);set('end',x.end)}else{if(x.start&&x.start>today())set('opens',x.start);set('date',x.end)}
+  return ch}
+function applyListings(){if(!lst||!lst.events)return false;let ch=false;const byId=new Map(lst.events.map(e=>[e.i,e]));
+  for(const it of items()){if(!DT_KIND[it.type]||it.status==='done'||it.status==='dropped')continue;const ext=it.ext||{};
+    if(ext.dt){const e=byId.get(ext.dt);if(e&&applyDt(it,e)){it.u=now();S.items[it.id]=it;ch=true}continue}
+    if(ext.dtNo||linked(it))continue;
+    let c=lst.events.filter(e=>(e.k===it.type||(it.type==='exhibition'&&e.k!=='theatre'))&&norm(e.n)===norm(it.title));
+    if(it.venue&&c.length){const v=c.filter(e=>(e.sc||[]).some(s=>vMatch(s.v,it.venue)));c=v.length?v:(c.some(e=>(e.sc||[]).some(s=>s.v))?[]:c)}
+    if(c.length===1&&applyDt(it,c[0])){it.u=now();S.items[it.id]=it;ch=true}}
+  return ch}
+function onAtVenue(type,venue){if(!lst||!lst.events||!venue)return [];const t=today();const mine=new Set(items().filter(i=>i.type===type).flatMap(i=>[(i.ext||{}).dt,'t:'+norm(i.title)]));
+  return lst.events.filter(e=>(e.k===type||(type==='exhibition'&&e.k!=='theatre'))&&!mine.has(e.i)&&!mine.has('t:'+norm(e.n))&&(e.sc||[]).some(s=>vMatch(s.v,venue)&&(!s.e||s.e>=t)))
+    .map(e=>[e,dtSum(e,venue)]).sort((a,b)=>(a[1].start||'').localeCompare(b[1].start||'')).slice(0,40)}
 async function loadLocg(){loadReleases();try{const r=await fetch('data/locg.json?t='+Math.floor(now()/6e4),{cache:'no-store'});if(!r.ok)return;locg=await r.json();ls.set('shelf.locg',locg);applyLocg();renderAll()}catch{}}
 function applyLocg(){if(!locg||!locg.ok)return;let ch=false;const all=[...(locg.series||[]),...(locg.wish||[])];
   for(const it of items().filter(i=>i.type==='comic')){const k=seriesKey(it.title);let c=false;
@@ -380,7 +414,7 @@ function locgSuggestions(){if(!locg||!locg.ok)return[];const have=new Set(items(
   for(const x of locg.series||[])add(x.name,x.cover,x.url,'doing','League of Comic Geeks · in your collection');
   for(const x of locg.wish||[])add(x.name,x.cover,x.url,'want','League of Comic Geeks · wish list');
   return out}
-async function loadFeeds(bust){loadLocg();try{const r=await fetch('data/feeds.json?t='+(bust?now():Math.floor(now()/6e4)),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
+async function loadFeeds(bust){loadLocg();loadListings();try{const r=await fetch('data/feeds.json?t='+(bust?now():Math.floor(now()/6e4)),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
 function findBook(b){return items().find(i=>(i.type==='book'||i.type==='comic')&&((b.id&&i.ext&&String(i.ext.gr)===String(b.id))||norm(i.title)===norm(b.title)))}
 function findFilm(f){return items().find(i=>i.type==='film'&&((f.tmdb&&i.ext&&String(i.ext.tmdb)===String(f.tmdb))||(norm(i.title)===norm(f.title)&&(!i.year||!f.year||String(i.year)===String(f.year)))))}
 function applyFeeds(){if(!feeds)return;let ch=false;
@@ -469,6 +503,7 @@ async function search(type,q){
   if(type==='film'&&cfg.tmdb){const k=cfg.tmdb.trim();const bearer=k.length>40;
     const j=await getJSON(`https://api.themoviedb.org/3/search/movie?query=${enc(q)}${bearer?'':'&api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});
     return (j.results||[]).slice(0,12).map(m=>({first:m.release_date||'',title:m.title,year:(m.release_date||'').slice(0,4),sub:(m.release_date||'').slice(0,4),img:m.poster_path?'https://image.tmdb.org/t/p/w342'+m.poster_path:'',ext:{tmdb:m.id}}))}
+  if(DT_KIND[type]){const d=dtSearch(type,q);let w=[];try{w=await wikiSearch(q,type)}catch(e){if(!d.length)throw e}return d.concat(w.filter(x=>!d.some(y=>norm(y.title)===norm(x.title))))}
   return wikiSearch(q,type)}
 /* background saves: many lookups at once write once, not hundreds of times */
 let softT=null;function softSave(rec){rec.u=now();S.items[rec.id]=rec;clearTimeout(softT);softT=setTimeout(()=>{persist();renderAll()},1200)}
@@ -516,6 +551,8 @@ function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(it.type==='tv'&&e.tvmaze)L.push(['TVmaze',`https://www.tvmaze.com/shows/${enc(e.tvmaze)}`]);
   if(e.imdb)L.push(['IMDb',`https://www.imdb.com/title/${enc(e.imdb)}/`]);
   if(it.type==='game'){L.push(['Backloggd',`https://backloggd.com/search/games/${q}/`]);if(safeUrl(e.gbUrl))L.push(['Giant Bomb',e.gbUrl]);if(safeUrl(e.rawgUrl))L.push(['RAWG',e.rawgUrl])}
+  if(safeUrl(e.book))L.push(['Book tickets',e.book]);
+  if(safeUrl(e.dtWeb)&&!safeUrl(it.link)){let h='Website';try{h=new URL(e.dtWeb).hostname.replace(/^www\./,'')}catch{}L.push([h,e.dtWeb])}
   if(e.wp)L.push(['Wikipedia',`https://en.wikipedia.org/wiki/${enc(e.wp.replace(/ /g,'_'))}`]);
   return L}
 
@@ -556,6 +593,7 @@ function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'U
   for(const k of ['pages','page','year','doneDate','rating','first'])if(r[k])it[k]=r[k];if(type==='game'&&r.rel)it.rel=r.rel;if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
   it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
+  if(r.dtE){applyDt(it,r.dtE);it.sub=dtSum(r.dtE,it.venue).venue||''}
   put('items',it);applyFeeds();if(type==='comic')applyLocg();enrich(it);return it}
 
 /* ---------- rendering ---------- */
@@ -661,6 +699,8 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   const order=st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st];const body=order.map(k=>(k==='want'?relSec:'')+sec(k)).join('')+(order.includes('want')?'':relSec);
   const venueRow=vkind&&vs.length?`<div class="chips sx" role="group" aria-label="Venues"><button class="chip" data-act="vsel" data-t="${type}" data-v="" aria-pressed="${!vsel}">All venues</button>${vs.map(v=>`<button class="chip" data-act="vsel" data-t="${type}" data-v="${esc(v.name)}" aria-pressed="${norm(vsel)===norm(v.name)}">${esc(v.name)}<span>${items().filter(i=>i.type===type&&norm(i.venue)===norm(v.name)).length}</span></button>`).join('')}</div>`:'';
   const venuePanel=vkind?venuesPanel(vkind,vs):'';
+  const onAt=vsel&&!q&&(st==='all'||st==='want')?onAtVenue(type,vsel):[];
+  const onAtSec=onAt.length?`<section><h3>Also on at ${esc(vsel)} <small>${onAt.length} · from Data Thistle</small></h3><div class="list">${onAt.map(([e,x])=>`<div class="li">${e.img?`<img src="${esc(e.img)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:none">`:''}<span class="grow"><b>${esc(e.n)}</b><div class="meta">${esc(x.start&&x.start>today()?'Starts '+fmtD(x.start)+(x.end?' · ends '+fmtD(x.end):''):x.end?'Until '+fmtD(x.end):'')}</div></span>${safeUrl(x.book)?`<a class="btn sm" href="${esc(x.book)}" target="_blank" rel="noopener">Tickets</a>`:''}<button class="btn sm" data-act="dtadd" data-t="${type}" data-i="${esc(e.i)}" aria-label="Add ${esc(e.n)}">+ Add</button></div>`).join('')}</div></section>`:'';
   const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}${tl.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:lists:${type}">Reorder</button>`:''}</div>`;
   const listRowFinal=view.reorder==='chips:lists:'+type?`<div style="margin-bottom:16px">${reorderList(tl,'chips','lists')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:listRow;
   return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. Each status section is ordered separately.</p>`:''}
@@ -668,7 +708,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
   ${(type==='film'||type==='book')&&!sel&&repoFromSite()?`<p style="margin:-6px 0 14px"><button class="btn sm" data-act="feednow" ${refreshing?'disabled':''}>${refreshing?'Refreshing…':`Refresh from ${type==='film'?'Letterboxd':'Goodreads'} now`}</button> <span class="small muted">${feeds&&feeds.updated?'Last checked '+esc(ago(String(feeds.updated).slice(0,10))):''}</span></p>`:''}
   ${sg.length&&!sel?`<section class="panel"><h3 style="margin-bottom:8px">From ${type==='film'?'Letterboxd':type==='comic'?'League of Comic Geeks':'Goodreads'} <small>${sg.length} not on your shelf yet</small></h3><div class="sugg">${sg.slice(0,8).map(s=>`<div class="li" style="padding:6px 0"><span class="grow"><b>${esc(s.r.title)}</b><div class="meta">${esc(s.src)}</div></span><button class="btn sm" data-act="sadd" data-k="${esc(s.key)}" data-t="${type}">Add</button><button class="btn sm" data-act="sdis" data-k="${esc(s.key)}" aria-label="Hide">Hide</button></div>`).join('')}</div>${sg.length>1?`<p style="margin:8px 0 0"><button class="btn sm" data-act="saddall" data-t="${type}">Add all ${sg.length}</button></p>`:''}</section><br>`:''}
-  ${body||`<div class="empty">${q||vsel?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}${venuePanel}`}
+  ${body||`<div class="empty">${q||vsel?'Nothing matches that filter.':sel?'Nothing on this list yet. Tap <b>+ Add</b>, or open any item and tick this list.':`No ${esc(T.name.toLowerCase())} yet. Tap <b>+ Add</b> to search for one.`}</div>`}${onAtSec}${venuePanel}`}
 const fmtMonth=m=>{const [y,mo]=m.split('-');return new Date(+y,+mo-1,15).toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
 function venuesPanel(kind,vs){return `<details class="panel" style="margin-top:26px" ${view.vopen?'open':''} data-act="vopen"><summary style="cursor:pointer;font-weight:600;min-height:32px">Your ${kind==='theatre'?'theatres':'museums and galleries'} <small class="muted">${vs.length}</small></summary>
   <div class="list" style="margin:10px 0">${vs.map(v=>`<div class="li" style="flex-wrap:wrap"><span class="grow"><b>${esc(v.name)}</b></span><a class="qa" href="${esc(safeUrl(v.link)||'https://www.google.com/search?q='+enc(v.name+" what's on"))}" target="_blank" rel="noopener" style="text-decoration:none">What's on ↗</a><button class="qa" data-act="vdel" data-id="${esc(v.id)}">Remove</button>
@@ -760,6 +800,14 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
   <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Add a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
   <form id="gamekeys" style="display:grid;gap:8px"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
+  <section class="panel"><h3>Theatre and exhibitions</h3><p class="muted small">Listings from <a href="https://api.datathistle.com/" target="_blank" rel="noopener">Data Thistle</a>, refreshed once a day. They're used when you search to add a show or exhibition, to fill in pictures, venues, run dates and booking links on things you already track (only where those are blank), and to show what else is on when you pick one of your venues.</p>
+  <p class="small">${lst?(lst.ok?`${(lst.events||[]).filter(e=>e.k==='theatre').length} shows and ${(lst.events||[]).filter(e=>e.k!=='theatre').length} exhibitions in ${esc((lst.towns||[]).join(', '))}, updated ${esc(ago(String(lst.fetched||'').slice(0,10)))}`:`<span class="over">${esc(lst.error==='DATATHISTLE_TOKEN not set'?'Not set up yet':lst.error||'Not set up yet')}</span>`):'Not set up yet'}</p>
+  <details><summary style="cursor:pointer;font-weight:600">How to set it up</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
+    <li>Sign in at <a href="https://api.datathistle.com/account" target="_blank" rel="noopener">api.datathistle.com/account</a> and copy your access token.</li>
+    <li>In your GitHub repo: <b>Settings → Secrets and variables → Actions → Secrets → New repository secret</b>. Name it <code>DATATHISTLE_TOKEN</code> and paste the token.</li>
+    <li>Optional: under the <b>Variables</b> tab, add <code>DATATHISTLE_TOWN</code> if you want somewhere other than London (several towns: separate with commas).</li>
+    <li>Run the workflow (Actions → Build and deploy Life Log → Run workflow). In the log, the <b>Pull theatre and exhibition listings</b> step says how many it found.</li></ol>
+    <p class="small muted">Matched something wrongly? Open it and use "Wrong match? Find the right one" or "Remove link".</p></details></section>
   <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
   <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
@@ -806,7 +854,7 @@ function comicBlock(it){const t=today();
       <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
   return `<div class="blk"><h3>Issues</h3>${upcomingLine(it)}<p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
     ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
-const DB_KEYS=['ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
+const DB_KEYS=['dt','book','dtWeb','ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
 const linked=it=>DB_KEYS.some(k=>(it.ext||{})[k])||(!!it.img&&it.imgSrc!=='you');
 function unlinkItem(it){const keep={};for(const [k,v] of Object.entries(it.ext||{}))if(!DB_KEYS.includes(k))keep[k]=v;it.ext=keep;
   if(it.imgSrc!=='you')it.img='';it.sub='';for(const k of ['pages','first','year','relAuto','relNote','eps','epsAt','seen','iss','issAt','seenI','grShelf'])delete it[k];
@@ -1067,7 +1115,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'tnext':{const o=$('#tfull');const id2=o.dataset.id,n2=(+o.dataset.n+1)%(S.items[id2].tickets||[]).length;o.remove();showTicket(S.items[id2],n2);break}
   case'unlinkask':view.unlinkAsk=id;renderSheet();break;
   case'unlinkno':view.unlinkAsk=null;renderSheet();break;
-  case'unlink':view.unlinkAsk=null;unlinkItem(it);put('items',it);toast('Link removed');break;
+  case'unlink':{view.unlinkAsk=null;const hadDt=(it.ext||{}).dt;unlinkItem(it);if(hadDt)it.ext.dtNo=1}put('items',it);toast('Link removed');break;
   case'feednow':refreshFeedsNow();break;
   case'gametest':{const m=$('#gamemsg');m.textContent='Testing…';const tests=[];if(cfg.gb)tests.push(['Giant Bomb',gbSearch]);if(cfg.rawg)tests.push(['RAWG',rawgSearch]);
     Promise.all(tests.map(([n,fn])=>fn('Hades').then(r=>`${n}: working (${r.length} results for "Hades")`).catch(err=>`${n}: not working (${err.message})`))).then(x=>m.textContent=x.join(' · '));break}
@@ -1094,7 +1142,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'atype':view.sheet.type=b.dataset.t;view.sheet.results=null;$('#sheet').innerHTML=addSheet();if(view.sheet.q)runSearch();break;
   case'astatus':view.sheet.status=b.dataset.s;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));break;
   case'pick':{const s=view.sheet,r=s.results[+b.dataset.i];
-    if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
+    if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;if(r.dtE){applyDt(t,r.dtE);t.sub=dtSum(r.dtE,t.venue).venue||''}put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
     else{const n=newItem(s.type,r,s.status||'want',s.list);toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
   case'manual':{const s=view.sheet;const n=newItem(s.type,{title:s.q},s.status||'want',s.list);toast('Added '+n.title);closeSheet();break}
   case'sadd':case'saddall':{const t=b.dataset.t;const sg=suggestions(t).filter(x=>a==='saddall'||x.key===b.dataset.k);for(const x of sg)newItem(t,x.r,x.status);toast(sg.length>1?`Added ${sg.length}`:'Added');applyFeeds();renderAll();break}
@@ -1124,6 +1172,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'ipick':{const e=view.imp.data.media[+b.dataset.k];e.pick=+b.dataset.r;e.flag=false;view.imp.open=null;renderAll();break}
   case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
   case'icommit':commitImport();break;
+  case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
   case'vdel':removeRec('venues',id);break;
   case'reorder':{const ctx=b.dataset.ctx||null;if(ctx&&ctx.startsWith('chips:')){const [,coll,type]=ctx.split(':');const recs=coll==='lists'?tabLists(type):coll==='groups'?groupsSorted():catsSorted();
