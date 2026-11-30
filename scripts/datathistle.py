@@ -31,8 +31,8 @@ MAX_PAGES = 60          # per tag and town: 60 x 20 = 1,200 events
 MAX_PLACE_LOOKUPS = 200
 FIELDS = ['event_id', 'name', 'schedules', 'website', 'tags', 'links', 'images']
 DEFAULT_TAGS = {
-    'theatre': ['theatre'],
-    'exhibition': ['art', 'exhibitions', 'visual art', 'museums'],
+    'theatre': ['theatre', 'play', 'musical'],
+    'exhibition': ['exhibition'],
 }
 IMG_RE = re.compile(r'^https?://\S+', re.I)
 
@@ -159,13 +159,13 @@ def fetch_kind(api, kind, tags, towns, start, end, log):
         got = 0
         for town in towns:
             for page in range(1, MAX_PAGES + 1):
-                params = {'tags': [tag], 'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'page': page,
-                          'order': 'name', 'fields': FIELDS}
+                params = {'tags': [tag], 'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'page': page, 'order': 'name'}
                 if town:
                     params['town'] = town
                 batch = rows(api.get('/events', params))
                 if page == 1 and batch and 'shape' not in log:
                     log['shape'] = shape(batch[0])
+                log['seen'] = log.get('seen', 0) + len(batch)
                 for ev in batch:
                     if isinstance(ev, dict):
                         c = compact(ev, kind)
@@ -176,16 +176,13 @@ def fetch_kind(api, kind, tags, towns, start, end, log):
                     break
                 time.sleep(0.4)
         log['tags'].append(f'{kind} "{tag}": {got}')
-        # The first tag that finds things is enough for theatre; exhibitions are spread over several
-        if got and kind == 'theatre':
-            break
     return out
 
 
 def common_tags(api, towns, start, end):
     """When a tag finds nothing, show which tags are in use so the right ones can be set."""
     c = Counter()
-    params = {'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'fields': ['event_id', 'tags']}
+    params = {'min_date': iso(start), 'max_date': iso(end), 'limit': 20}
     if towns and towns[0]:
         params['town'] = towns[0]
     for page in (1, 2, 3):
@@ -285,6 +282,8 @@ def main():
               f'in {", ".join(towns)} ({api.calls} requests). {data["note"]}')
         print('Data Thistle: with pictures', sum(1 for e in events if e['img']), '· with venue', sum(1 for e in events if any(s['v'] for s in e['sc'])),
               '· with dates', sum(1 for e in events if any(s['s'] for s in e['sc'])))
+        if log.get('seen') and not events:
+            print(f'Data Thistle: {log["seen"]} events came back but none had an id and name')
         if 'shape' in log:
             print('Data Thistle event fields:', json.dumps(log['shape'])[:1500])
         if any(': 0' in t for t in log['tags']):
