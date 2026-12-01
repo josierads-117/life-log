@@ -94,7 +94,7 @@ section>h3 small{font:13px Inter,sans-serif;color:var(--mute)}
 .check[aria-checked=true]::after{content:"";width:7px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
 .done-t{text-decoration:line-through;color:var(--mute)}
 .over{color:var(--warn);font-weight:600}
-input[type=text],input[type=number],input[type=date],input[type=url],input[type=password],input[type=search],select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:9px 11px;font-size:16px;min-height:44px;width:100%}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=url],input[type=password],input[type=search],select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:9px 11px;font-size:16px;min-height:44px;width:100%}
 textarea{min-height:90px;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
 .form{display:flex;gap:8px;flex-wrap:wrap}.form>*{flex:1 1 160px}.form>.btn{flex:0 0 auto}
@@ -163,8 +163,8 @@ h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-
 /* touch and iPhone */
 html{-webkit-tap-highlight-color:transparent}
 body{touch-action:manipulation}
-input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;text-align:left}
-input[type=date]::-webkit-date-and-time-value{text-align:left}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
 @media(max-width:600px){
   .top{padding:6px 16px 2px}.brand{font-size:25px}
   nav{padding:2px 12px 8px}nav a{padding:7px 11px;font-size:15px}
@@ -511,6 +511,19 @@ const UK_PLACES=['Q145','Q21','Q174193'];
 function wdTime(t){if(!t||!t.time)return '';const iso=t.time.slice(1,11);return t.precision>=11?iso:t.precision===10?iso.slice(0,7):iso.slice(0,4)}
 async function wdLabels(ids){if(!ids.length)return {};const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.map(enc).join('|')}&props=labels&languages=en&format=json&origin=*`);
   const o={};for(const [k,e] of Object.entries(j.entities||{}))o[k]=(((e.labels||{}).en)||{}).value||'';return o}
+/* runtime in minutes: Wikidata "duration", else TMDB */
+function wdMinutes(c){for(const x of (c.P2047||[])){const v=x.mainsnak&&x.mainsnak.datavalue&&x.mainsnak.datavalue.value;if(!v)continue;const a=Math.abs(parseFloat(v.amount));const u=String(v.unit||'').split('/').pop();
+  const m=u==='Q7727'?a:u==='Q11574'?a/60:u==='Q25235'?a*60:0;if(m>=20&&m<=600)return Math.round(m)}return 0}
+const fmtRun=m=>m?(m>=60?Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':''):m+'m'):'';
+async function tmdbRuntime(it){if(!cfg.tmdb||!(it.ext&&it.ext.tmdb))return 0;const k=cfg.tmdb.trim(),bearer=k.length>40;
+  const j=await getJSON(`https://api.themoviedb.org/3/movie/${enc(it.ext.tmdb)}${bearer?'':'?api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});return +j.runtime||0}
+/* films added before runtimes existed: look them up once in the background, 50 at a time from Wikidata */
+async function backfillRuntimes(){if(!navigator.onLine)return;const t=now(),todo=items().filter(i=>i.type==='film'&&!i.runtime&&(!i.rtTry||t-i.rtTry>30*864e5)&&i.ext&&(i.ext.wd||i.ext.tmdb));if(!todo.length)return;
+  const byWd=todo.filter(i=>i.ext.wd);
+  for(let n=0;n<byWd.length;n+=50){const part=byWd.slice(n,n+50);try{const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${part.map(i=>enc(i.ext.wd)).join('|')}&props=claims&format=json&origin=*`);
+    for(const i of part){const m=wdMinutes((((j.entities||{})[i.ext.wd]||{}).claims)||{});if(m)i.runtime=m}}catch{return}}
+  for(const i of todo.filter(i=>!i.runtime&&i.ext.tmdb&&cfg.tmdb)){try{const m=await tmdbRuntime(i);if(m)i.runtime=m}catch{}await new Promise(r=>setTimeout(r,250))}
+  for(const i of todo){i.rtTry=t;i.u=now();S.items[i.id]=i}persist();renderAll()}
 async function enrich(it,quiet){
   try{
     if(it.type==='tv'&&it.ext&&it.ext.tvmaze)await loadEps(it);
@@ -528,7 +541,9 @@ async function enrich(it,quiet){
         /* UK release only: a publication date qualified with the UK as its place */
         if(!it.rel){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])it.rel=uk[0]}
         if(!it.dir){const ids=(c.P57||[]).map(x=>x.mainsnak.datavalue&&x.mainsnak.datavalue.value.id).filter(Boolean).slice(0,2);if(ids.length){const L=await wdLabels(ids);const d=ids.map(i=>L[i]).filter(Boolean).join(' & ');if(d)it.dir=d}}
+        if(!it.runtime){const m=wdMinutes(c);if(m)it.runtime=m}
         if(it.year&&!/\d{4}/.test(it.sub||''))it.sub=it.year}}
+    if(it.type==='film'&&!it.runtime&&cfg.tmdb&&it.ext&&it.ext.tmdb){const m=await tmdbRuntime(it).catch(()=>0);if(m)it.runtime=m}
     if(it.type==='film'&&cfg.tmdb&&it.ext&&it.ext.tmdb&&(!it.rel||!it.dir)){const k=cfg.tmdb.trim(),bearer=k.length>40,o=bearer?{headers:{Authorization:'Bearer '+k}}:{},q=bearer?'':'?api_key='+enc(k);
       if(!it.rel){const r=await getJSON(`https://api.themoviedb.org/3/movie/${enc(it.ext.tmdb)}/release_dates${q}`,o);const gb=((r.results||[]).find(x=>x.iso_3166_1==='GB')||{}).release_dates||[];
         const pick=[3,2,4,5,6].map(t=>gb.filter(x=>x.type===t).map(x=>x.release_date.slice(0,10)).sort()[0]).find(Boolean);if(pick)it.rel=pick}
@@ -582,7 +597,7 @@ function subline(it){
   if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
   if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
-  if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir].filter(Boolean).join(' · ');
+  if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir,fmtRun(+it.runtime||0)].filter(Boolean).join(' · ');
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
 const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.relNote==='Premiere')?it.relAuto:'');
@@ -879,6 +894,28 @@ async function addTickets(it,files){let ok=0,img=0;
       if(!t){const s=await fileToCanvas(f,1100);t={id:uid(),kind:'img',img:s.toDataURL('image/jpeg',.8)};img++}else ok++;
       it.tickets=[...(it.tickets||[]),t]}catch(e){toast("Couldn't read that file. Use a screenshot or photo of the ticket.")}}
   put('items',it);if(ok||img)toast(ok&&!img?`Added ${ok} ticket${ok>1?'s':''}`:img&&!ok?"Couldn't find a QR code, so the picture was saved instead":`Added ${ok} QR ticket${ok>1?'s':''}, ${img} as pictures`)}
+/* calendar: a .ics file that Apple Calendar, Google Calendar and Outlook all open */
+const CAL_MINS={theatre:150,film:150,exhibition:120};
+function icsText(it){const esc2=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/([,;])/g,'\\$1');
+  const d=it.visit.replace(/-/g,''),stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const fold=l=>{const o=[];while(l.length>74){o.push(l.slice(0,74));l=' '+l.slice(74)}o.push(l);return o.join('\r\n')};
+  const e=it.ext||{},book=safeUrl(e.book)?e.book:safeUrl(it.link)?it.link:'';
+  const what={theatre:'Theatre',film:'Cinema',exhibition:'Exhibition'}[it.type]||'';
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Life Log//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT','UID:'+it.id+'-'+d+'@lifelog','DTSTAMP:'+stamp];
+  if(/^\d{2}:\d{2}$/.test(it.vtime||'')){const [h,m]=it.vtime.split(':').map(Number);const st=new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8),h,m));const mins=it.type==='film'&&+it.runtime?+it.runtime+30:(CAL_MINS[it.type]||120);const en=new Date(st.getTime()+mins*6e4);
+    const f=x=>x.toISOString().slice(0,16).replace(/[-:]/g,'')+'00';
+    L.push('DTSTART;TZID=Europe/London:'+f(st),'DTEND;TZID=Europe/London:'+f(en));
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(it.title),'TRIGGER:-PT2H','END:VALARM')}
+  else{const n=new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8)+1)).toISOString().slice(0,10).replace(/-/g,'');L.push('DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'TRANSP:TRANSPARENT')}
+  L.push('SUMMARY:'+esc2(it.title+(what?' ('+what.toLowerCase()+')':'')));if(it.venue)L.push('LOCATION:'+esc2(it.venue));if(book)L.push('URL:'+book);
+  L.push('DESCRIPTION:'+esc2([(it.tickets||[]).length?'Your ticket is saved in Life Log.':'',book?'Booking: '+book:''].filter(Boolean).join('\n')));
+  L.push('END:VEVENT');
+  /* Europe/London so the time stays right whichever time zone the phone is in */
+  L.splice(5,0,'BEGIN:VTIMEZONE','TZID:Europe/London','BEGIN:STANDARD','DTSTART:19701025T020000','RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU','TZOFFSETFROM:+0100','TZOFFSETTO:+0000','TZNAME:GMT','END:STANDARD','BEGIN:DAYLIGHT','DTSTART:19700329T010000','RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU','TZOFFSETFROM:+0000','TZOFFSETTO:+0100','TZNAME:BST','END:DAYLIGHT','END:VTIMEZONE');
+  L.push('END:VCALENDAR');return L.map(fold).join('\r\n')+'\r\n'}
+function addToCalendar(it){if(!it||!isDay(it.visit))return;const name=(it.title.replace(/[^\w\- ]+/g,'').trim()||'booking')+'.ics';
+  const blob=new Blob([icsText(it)],{type:'text/calendar;charset=utf-8'}),url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function ticketBlock(it){const ts=it.tickets||[];
   return `<div class="blk"><h3>Tickets</h3>${ts.length?`<div class="tix">${ts.map((t,n)=>`<div class="tick"><button class="tqr" data-act="ticket" data-id="${esc(it.id)}" data-n="${n}" aria-label="Show ticket ${n+1} full screen">${ticketView(t)}</button><div class="small muted" style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span>Ticket ${n+1}${t.kind==='img'?' · picture':''}</span><button class="qa danger" data-act="tdelt" data-id="${esc(it.id)}" data-n="${n}">Remove</button></div></div>`).join('')}</div>`:'<p class="muted small">Add a screenshot or photo of each ticket. The QR code is read and redrawn, so it works offline at the door.</p>'}
     <label class="btn" style="display:inline-flex;align-items:center;margin-top:8px">Add ticket<input type="file" accept="image/*" multiple hidden data-addtix="${esc(it.id)}"></label></div>`}
@@ -920,10 +957,10 @@ function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span
 function itemFields(it){const f=[];
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
-  if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`);
-  if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`);
-  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
-  if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
+  if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
+  if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`,`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`);
+  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
+  if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
   if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
     f.push(`<label class="f">Plan to read in<select data-set="plan"><option value="">No plan (later)</option>${opts.map(v=>`<option value="${v}" ${it.plan===v?'selected':''}>${esc(fmtMonth(v))}</option>`).join('')}</select></label>`)}
@@ -1172,6 +1209,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'ipick':{const e=view.imp.data.media[+b.dataset.k];e.pick=+b.dataset.r;e.flag=false;view.imp.open=null;renderAll();break}
   case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
   case'icommit':commitImport();break;
+  case'ical':addToCalendar(S.items[b.dataset.id]);break;
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
   case'vdel':removeRec('venues',id);break;
@@ -1267,7 +1305,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
