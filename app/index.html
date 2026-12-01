@@ -299,7 +299,7 @@ async function gh(path,opts={}){const r=await fetch('https://api.github.com'+pat
     if(r.status===403&&/rate limit/i.test(m))throw new Error('GitHub is rate-limiting requests for a few minutes. Sync will retry.');
     if(r.status===404&&path.startsWith('/gists/'))throw new Error("This device's sync file wasn't found. Tap Check sync to find the right one.");
     throw new Error('GitHub '+r.status+(m?': '+m:''))}return r.json()}
-async function pullGist(){const g=await gh('/gists/'+cfg.gist);const f=g.files&&g.files[GIST_FILE];if(!f)return blank();
+async function pullGist(){const g=await gh('/gists/'+cfg.gist);if(g.owner&&g.owner.login&&cfg.gistOwner!==g.owner.login){cfg.gistOwner=g.owner.login;saveCfg()}const f=g.files&&g.files[GIST_FILE];if(!f)return blank();
   const txt=f.truncated?await (await fetch(f.raw_url,{cache:'no-store'})).text():f.content;try{return normalize(JSON.parse(txt||'{}'))}catch{return blank()}}
 async function sync(){
   if(!cfg.token||!cfg.gist){pill();return}
@@ -308,7 +308,9 @@ async function sync(){
   syncing=true;syncErr='';pill();
   try{const remote=await pullGist();const startSeq=seq;const before=sig(S);const m=merge(S,remote);
     const localChanged=sig(m)!==before;const needPush=sig(m)!==sig(remote);S=m;ls.set('shelf.data',S);
-    if(needPush)await gh('/gists/'+cfg.gist,{method:'PATCH',body:JSON.stringify({files:{[GIST_FILE]:{content:JSON.stringify(S)}}})});
+    let w='';try{w=JSON.stringify(widgetData())}catch{}const wKey=w.replace(/"at":"[^"]*",/,'');const sendW=!!w&&wKey!==widgetSent;
+    if(needPush||sendW){const files={};if(needPush)files[GIST_FILE]={content:JSON.stringify(S)};if(sendW)files[WIDGET_FILE]={content:w};
+      await gh('/gists/'+cfg.gist,{method:'PATCH',body:JSON.stringify({files})});if(sendW){widgetSent=wKey;ls.set('shelf.widgetSent',wKey)}}
     syncedSeq=startSeq;ls.set('shelf.syncedSeq',syncedSeq);cfg.last=now();saveCfg();if(localChanged)renderAll();
     if(seq!==startSeq)scheduleSync(1500)}
   catch(e){syncErr=e.message||String(e)}
@@ -693,7 +695,7 @@ function upcomingIssues(it){const t=today(),k=seriesKey(it.title),seenNums=new S
 function nextIssueOut(it){return upcomingIssues(it)[0]||null}
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
-function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+14*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
+function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+days*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
   for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
     if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit),i.visit])}
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
@@ -704,6 +706,21 @@ function comingUp(){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').g
       if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
     else if(i.type==='comic'&&i.status==='pull'){const nx=nextIssueOut(i);const arr=nx&&deliveryDay(nx.date);if(nx&&soon(arr))out.push([i,`#${nx.num} arrives ${fmtD(arr)}`,arr])}}
   return out.sort((a,b)=>a[2].localeCompare(b[2]))}
+/* a small summary for the home screen widget, saved next to your data in the gist */
+const WIDGET_FILE='widget.json';
+function widgetData(){const doing=sortItems(items().filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
+  return {v:1,at:new Date().toISOString(),
+    up:comingUp(45).slice(0,30).map(([i,l,d])=>({t:i.title,k:i.type,l,d,x:(i.tickets||[]).length?1:0})),
+    on:doing.slice(0,10).map(i=>{const p=progress(i);return {t:i.title,k:i.type,s:subline(i)||'',p:p>0&&p<1?Math.round(p*100)+'%':''}}),
+    tk:openTasks().slice(0,8).map(t=>({t:t.text,d:t.due||''})),
+    fr:friendsByNeed().filter(f=>f.due).slice(0,5).map(f=>({n:f.name,a:f.last?ago(f.last):'not yet'}))}}
+let widgetSent=ls.get('shelf.widgetSent','');
+async function copyWidget(){const m=$('#wmsg');try{if(!cfg.gistOwner)await pullGist();if(!cfg.gistOwner)throw new Error('sync first');
+    const code=(await (await fetch('widget.js',{cache:'no-store'})).text()).replace('__DATA_URL__',`https://gist.githubusercontent.com/${cfg.gistOwner}/${cfg.gist}/raw/${WIDGET_FILE}`).replace('__APP_URL__',location.origin+location.pathname);
+    widgetSent='';sync();
+    try{await navigator.clipboard.writeText(code);if(m)m.textContent='Copied. Now paste it into a new script in Scriptable.'}
+    catch{if(m)m.innerHTML='Copy this into a new script in Scriptable:<textarea readonly style="width:100%;height:120px;margin-top:6px" onclick="this.select()">'+esc(code)+'</textarea>'}}
+  catch(e){if(m)m.textContent='Could not make the script: '+(e.message||e)}}
 function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
   const upcoming=comingUp().slice(0,20);
   const fr=friendsByNeed().slice(0,5);const tk=openTasks().slice(0,6);
@@ -838,6 +855,16 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
   <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Best: your own IGDB worker (paste its address below). Otherwise a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
   <form id="gamekeys" style="display:grid;gap:8px"><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="igdb" placeholder="IGDB worker address, e.g. https://lifelog-games.you.workers.dev" aria-label="IGDB worker address" value="${esc(cfg.igdb||'')}" autocomplete="off"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.igdb||cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
+  <section class="panel"><h3>Home screen widget</h3><p class="muted small">Shows what's coming up, what you're in the middle of, tasks and friends to see. It uses the free <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> app, and reads a small summary that Life Log saves each time it syncs. Widgets you add on your iPhone can also go on your Mac desktop.</p>
+  ${cfg.gist?`<div class="form"><button class="btn pri" type="button" data-act="wcopy">Copy widget script</button></div><p class="small muted" id="wmsg"></p>
+  <details><summary style="cursor:pointer;font-weight:600">How to add it</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
+    <li>Install <b>Scriptable</b> from the App Store and tap <b>Copy widget script</b> above, on your iPhone.</li>
+    <li>In Scriptable tap <b>+</b>, paste, and tap the title at the top to rename it <b>Life Log</b>. Tap Done.</li>
+    <li>Long-press your Home Screen → <b>Edit → Add Widget</b> → <b>Scriptable</b>. Pick a size (large shows the most) and add it.</li>
+    <li>Long-press the new widget → <b>Edit Widget</b> → Script: <b>Life Log</b>. Leave "When Interacting" on <b>Open URL</b>, which opens the widget's link to Life Log.</li>
+    <li>Optional: set <b>Parameter</b> to <code>coming</code>, <code>carry</code>, <code>tasks</code> or <code>friends</code> to show just that. Handy for a second, smaller widget.</li>
+    <li>Mac: right-click the desktop → <b>Edit Widgets</b>, and choose the Scriptable widget under your iPhone. Your iPhone needs to be nearby, signed in to the same Apple Account.</li></ol>
+    <p class="small muted">It refreshes about every half hour. It knows about changes once a device with Life Log open has synced. The summary sits in your private gist, so anyone with its link can read it, just like your main data file.</p></details>`:`<p class="small">Turn on sync first: the widget reads from your sync file.</p>`}</section>
   <section class="panel"><h3>Theatre and exhibitions</h3><p class="muted small">Listings from <a href="https://api.datathistle.com/" target="_blank" rel="noopener">Data Thistle</a>, refreshed once a day. They're used when you search to add a show or exhibition, to fill in pictures, venues, run dates and booking links on things you already track (only where those are blank), and to show what else is on when you pick one of your venues.</p>
   <p class="small">${lst?(lst.ok?`${(lst.events||[]).filter(e=>e.k==='theatre').length} shows and ${(lst.events||[]).filter(e=>e.k!=='theatre').length} exhibitions in ${esc((lst.towns||[]).join(', '))}, updated ${esc(ago(String(lst.fetched||'').slice(0,10)))}`:`<span class="over">${esc(lst.error==='DATATHISTLE_TOKEN not set'?'Not set up yet':lst.error||'Not set up yet')}</span>`):'Not set up yet'}</p>
   <details><summary style="cursor:pointer;font-weight:600">How to set it up</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
@@ -1233,6 +1260,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
   case'icommit':commitImport();break;
   case'ical':addToCalendar(S.items[b.dataset.id]);break;
+  case'wcopy':copyWidget();break;
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
   case'vdel':removeRec('venues',id);break;
