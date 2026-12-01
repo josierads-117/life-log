@@ -482,6 +482,28 @@ async function gbSearch(q){if(!cfg.gb)throw new Error('No Giant Bomb key');
   return (d.results||[]).map(g=>{const exp=g.expected_release_year?[g.expected_release_year,g.expected_release_month&&pad(g.expected_release_month),g.expected_release_day&&pad(g.expected_release_day)].filter(Boolean).join('-'):'';
     const first=(g.original_release_date||'').slice(0,10)||exp;const plats=(g.platforms||[]).map(p=>p.abbreviation||p.name).slice(0,4).join(', ');
     return {title:g.name,first,rel:first&&first>today()?first:'',sub:[first.slice(0,4),plats].filter(Boolean).join(' · '),img:g.image&&(g.image.medium_url||g.image.super_url||g.image.original_url)||'',ext:{gb:g.guid,gbUrl:g.site_detail_url}}})}
+/* IGDB through your own Cloudflare worker (it holds the Twitch secret) */
+const igdbBase=()=>{let u=String(cfg.igdb||'').trim();if(u&&!/^https?:\/\//.test(u))u='https://'+u;return u.replace(/\/+$/,'')};
+const ymd=t=>t?new Date(t*1000).toISOString().slice(0,10):'';
+function igdbRes(g){const first=ymd(g.first_release_date);
+  /* UK date: a Europe (1) or worldwide (8) release date, else the first release anywhere */
+  const rd=(g.release_dates||[]).filter(r=>r.date&&[1,8].includes(+(r.release_region&&r.release_region.id||r.release_region||r.region))).map(r=>ymd(r.date)).sort();
+  const uk=rd[0]||first;const plats=(g.platforms||[]).map(p=>p.abbreviation||p.name).filter(Boolean).slice(0,5).join(', ');
+  const dev=((g.involved_companies||[]).find(c=>c.developer)||{}).company;
+  return {title:g.name,first,rel:uk&&uk>today()?uk:'',sub:[first.slice(0,4),plats].filter(Boolean).join(' · '),dev:dev&&dev.name||'',
+    img:g.cover&&g.cover.image_id?`https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${g.cover.image_id}.jpg`:'',ext:{igdb:g.id,igdbUrl:g.url||''}}}
+async function igdbSearch(q){const b=igdbBase();if(!b)throw new Error('No IGDB worker');const j=await getJSON(b+'/?q='+enc(q));
+  if(!Array.isArray(j))throw new Error((j&&(j.error||j.message))||'IGDB worker error');
+  return j.map(igdbRes).sort((a,b)=>(norm(b.title)===norm(q))-(norm(a.title)===norm(q)))}
+/* games added earlier: swap in IGDB box art once, matching exact titles only */
+async function backfillIgdb(){if(!igdbBase()||!navigator.onLine)return;const t=now();
+  const todo=items().filter(i=>i.type==='game'&&!(i.ext&&i.ext.igdb)&&i.imgSrc!=='you'&&(!i.igTry||t-i.igTry>30*864e5));
+  for(const i of todo){try{const r=(await igdbSearch(i.title)).filter(x=>norm(x.title)===norm(i.title));
+      const pick=r.find(x=>i.year&&x.first.startsWith(String(i.year)))||(r.length===1||!i.year?r[0]:null);
+      if(pick){i.ext={...(i.ext||{}),...pick.ext};if(pick.img){i.img=pick.img;i.imgSrc=''}if(!i.rel&&pick.rel)i.rel=pick.rel;if(!i.first&&pick.first)i.first=pick.first}}
+    catch(e){if(!navigator.onLine)return}
+    i.igTry=t;i.u=now();S.items[i.id]=i;await new Promise(r=>setTimeout(r,350))}
+  if(todo.length){persist();renderAll()}}
 async function rawgSearch(q){if(!cfg.rawg)throw new Error('No RAWG key');
   const j=await getJSON(`https://api.rawg.io/api/games?key=${enc(cfg.rawg.trim())}&search=${enc(q)}&page_size=12`);
   return (j.results||[]).map(g=>{const first=g.released||'';const plats=(g.platforms||[]).map(p=>p.platform&&p.platform.name).filter(Boolean).slice(0,4).join(', ');
@@ -496,6 +518,7 @@ async function search(type,q){
     gb=gb||[];for(const x of r){const g=gb.find(g=>norm(g.title)===norm(x.title)&&(!x.author||!g.author||norm(g.author).split(' ').pop()===norm(x.author).split(' ').pop()));if(g){if(g.img)x.img=g.img;if(!x.pages&&g.pages)x.pages=g.pages;if(!x.ext.isbn&&g.isbn)x.ext.isbn=g.isbn}}
     for(const g of gb)if(r.length<12&&!r.some(x=>norm(x.title)===norm(g.title)))r.push(g);
     if(type==='comic'&&r.length<4)return r.concat(await wikiSearch(q,type));return r}
+  if(type==='game'&&igdbBase()){try{const r=await igdbSearch(q);if(r.length)return r}catch(e){if(!navigator.onLine)throw e}}
   if(type==='game'&&(cfg.gb||cfg.rawg)){
     /* Giant Bomb's API has been offline since its 2025 relaunch: fall back to RAWG, then Wikipedia */
     if(cfg.gb){try{return await gbSearch(q)}catch(e){if(!cfg.rawg)return wikiSearch(q,type)}}
@@ -565,7 +588,7 @@ function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(it.type==='comic'){L.push(['League of Comic Geeks',safeUrl(e.locg)||`https://leagueofcomicgeeks.com/search?keyword=${q}`]);if(safeUrl(e.cvUrl))L.push(['Comic Vine',e.cvUrl])}
   if(it.type==='tv'&&e.tvmaze)L.push(['TVmaze',`https://www.tvmaze.com/shows/${enc(e.tvmaze)}`]);
   if(e.imdb)L.push(['IMDb',`https://www.imdb.com/title/${enc(e.imdb)}/`]);
-  if(it.type==='game'){L.push(['Backloggd',`https://backloggd.com/search/games/${q}/`]);if(safeUrl(e.gbUrl))L.push(['Giant Bomb',e.gbUrl]);if(safeUrl(e.rawgUrl))L.push(['RAWG',e.rawgUrl])}
+  if(it.type==='game'){L.push(['Backloggd',`https://backloggd.com/search/games/${q}/`]);if(safeUrl(e.igdbUrl))L.push(['IGDB',e.igdbUrl]);if(safeUrl(e.gbUrl))L.push(['Giant Bomb',e.gbUrl]);if(safeUrl(e.rawgUrl))L.push(['RAWG',e.rawgUrl])}
   if(safeUrl(e.book))L.push(['Book tickets',e.book]);
   if(safeUrl(e.dtWeb)&&!safeUrl(it.link)){let h='Website';try{h=new URL(e.dtWeb).hostname.replace(/^www\./,'')}catch{}L.push([h,e.dtWeb])}
   if(e.wp)L.push(['Wikipedia',`https://en.wikipedia.org/wiki/${enc(e.wp.replace(/ /g,'_'))}`]);
@@ -813,8 +836,8 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
   <p class="small">Upcoming issues: ${rels&&rels.ok?`${(rels.list||[]).length} issues in the next ten weeks, from Metron`:rels&&rels.error&&rels.error!=='METRON_TOKEN not set'?`<span class="over">Metron: ${esc(rels.error)}</span>`:locg&&(locg.releases||[]).length?`${locg.releases.length} issues from League of Comic Geeks`:'<span class="muted">add a free Metron token to get release dates (see the README)</span>'}</p>
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
-  <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Add a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
-  <form id="gamekeys" style="display:grid;gap:8px"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
+  <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Best: your own IGDB worker (paste its address below). Otherwise a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
+  <form id="gamekeys" style="display:grid;gap:8px"><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="igdb" placeholder="IGDB worker address, e.g. https://lifelog-games.you.workers.dev" aria-label="IGDB worker address" value="${esc(cfg.igdb||'')}" autocomplete="off"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.igdb||cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
   <section class="panel"><h3>Theatre and exhibitions</h3><p class="muted small">Listings from <a href="https://api.datathistle.com/" target="_blank" rel="noopener">Data Thistle</a>, refreshed once a day. They're used when you search to add a show or exhibition, to fill in pictures, venues, run dates and booking links on things you already track (only where those are blank), and to show what else is on when you pick one of your venues.</p>
   <p class="small">${lst?(lst.ok?`${(lst.events||[]).filter(e=>e.k==='theatre').length} shows and ${(lst.events||[]).filter(e=>e.k!=='theatre').length} exhibitions in ${esc((lst.towns||[]).join(', '))}, updated ${esc(ago(String(lst.fetched||'').slice(0,10)))}`:`<span class="over">${esc(lst.error==='DATATHISTLE_TOKEN not set'?'Not set up yet':lst.error||'Not set up yet')}</span>`):'Not set up yet'}</p>
   <details><summary style="cursor:pointer;font-weight:600">How to set it up</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
@@ -869,7 +892,7 @@ function comicBlock(it){const t=today();
       <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
   return `<div class="blk"><h3>Issues</h3>${upcomingLine(it)}<p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
     ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
-const DB_KEYS=['dt','book','dtWeb','ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
+const DB_KEYS=['igdb','igdbUrl','dt','book','dtWeb','ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
 const linked=it=>DB_KEYS.some(k=>(it.ext||{})[k])||(!!it.img&&it.imgSrc!=='you');
 function unlinkItem(it){const keep={};for(const [k,v] of Object.entries(it.ext||{}))if(!DB_KEYS.includes(k))keep[k]=v;it.ext=keep;
   if(it.imgSrc!=='you')it.img='';it.sub='';for(const k of ['pages','first','year','relAuto','relNote','eps','epsAt','seen','iss','issAt','seenI','grShelf'])delete it[k];
@@ -1154,7 +1177,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'unlinkno':view.unlinkAsk=null;renderSheet();break;
   case'unlink':{view.unlinkAsk=null;const hadDt=(it.ext||{}).dt;unlinkItem(it);if(hadDt)it.ext.dtNo=1}put('items',it);toast('Link removed');break;
   case'feednow':refreshFeedsNow();break;
-  case'gametest':{const m=$('#gamemsg');m.textContent='Testing…';const tests=[];if(cfg.gb)tests.push(['Giant Bomb',gbSearch]);if(cfg.rawg)tests.push(['RAWG',rawgSearch]);
+  case'gametest':{const m=$('#gamemsg');m.textContent='Testing…';const tests=[];if(igdbBase())tests.push(['IGDB',igdbSearch]);if(cfg.gb)tests.push(['Giant Bomb',gbSearch]);if(cfg.rawg)tests.push(['RAWG',rawgSearch]);
     Promise.all(tests.map(([n,fn])=>fn('Hades').then(r=>`${n}: working (${r.length} results for "Hades")`).catch(err=>`${n}: not working (${err.message})`))).then(x=>m.textContent=x.join(' · '));break}
   case'iss':{it.seenI={...(it.seenI||{})};const k=b.dataset.ep;if(it.seenI[k])delete it.seenI[k];else it.seenI[k]=1;if(it.status==='want')it.status='doing';put('items',it);break}
   case'issupto':{const idx=it.iss.findIndex(x=>String(x[0])===b.dataset.ep);it.seenI={...(it.seenI||{})};for(const x of it.iss.slice(0,idx+1))it.seenI[x[0]]=1;if(it.status==='want')it.status='doing';put('items',it);break}
@@ -1256,7 +1279,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:Math.max(0,...Object.values(S.tcats).map(c=>c.ord??0))+1000})}return}
   if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;const mx=Math.max(0,...Object.values(S.groups).map(g=>g.ord??0));put('groups',{id,name:n,last:'',log:[],ord:mx+1000})}return}
   if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){const cat=view.tcat&&S.tcats[view.tcat]?view.tcat:String(d.get('c')||'');put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now(),cat,ord:topOrd(Object.values(S.tasks).filter(t=>t.cat===cat))});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
-  if(f.id==='gamekeys'){cfg.gb=String(d.get('gb')||'').trim();cfg.rawg=String(d.get('rawg')||'').trim();saveCfg();toast('Saved');renderAll();return}
+  if(f.id==='gamekeys'){const hadIg=cfg.igdb;cfg.igdb=String(d.get('igdb')||'').trim();if(cfg.igdb&&cfg.igdb!==hadIg)setTimeout(backfillIgdb,500);cfg.gb=String(d.get('gb')||'').trim();cfg.rawg=String(d.get('rawg')||'').trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='cvkey'){cfg.cv=String(d.get('k')).trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
   if(f.id==='newtoken'){cfg.token=String(d.get('t')).trim();saveCfg();syncErr='';await checkSync();renderAll();return}
@@ -1305,7 +1328,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(backfillIgdb,8000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
