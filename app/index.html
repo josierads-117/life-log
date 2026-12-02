@@ -278,7 +278,7 @@ let seq=ls.get('shelf.seq',0),syncedSeq=ls.get('shelf.syncedSeq',0);
 const view={venue:{},st:{},q:'',sheet:null,fexp:null,doneAll:{},tl:{},newtl:null,grp:null,newgrp:false,reorder:null,tcat:null,newtcat:false,texp:null};
 const saveCfg=()=>ls.set('shelf.cfg',cfg);
 function persist(){ls.set('shelf.data',S);seq++;ls.set('shelf.seq',seq);scheduleSync()}
-function put(coll,rec,quiet){rec.u=now();S[coll][rec.id]=rec;persist();if(!quiet)renderAll()}
+function put(coll,rec,quiet){rec.u=now();if(coll==='items'&&!quiet)rec.act=rec.u;S[coll][rec.id]=rec;persist();if(!quiet)renderAll()}
 function removeRec(coll,id){const rec=S[coll][id];if(!rec)return;delete S[coll][id];S.del[id]=now();persist();renderAll();
   toast('Deleted',()=>{delete S.del[id];put(coll,rec)})}
 const items=()=>Object.values(S.items);
@@ -374,8 +374,11 @@ const DT_KIND={theatre:'theatre',exhibition:'exhibition'};
 const vMatch=(a,b)=>{a=norm(a).replace(/^the /,'');b=norm(b).replace(/^the /,'');return !!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
 function dtSum(e,venue){let sc=(e.sc||[]).filter(s=>s.s||s.v);if(venue){const m=sc.filter(s=>vMatch(s.v,venue));if(m.length)sc=m}
   const t=today(),live=sc.filter(s=>!s.e||s.e>=t);if(live.length)sc=live;
+  /* touring or transferring: without a venue, use the venue with the most performances */
+  if(!venue){const per={};for(const s of sc)per[s.v]=(per[s.v]||0)+(s.n||1);const top=Object.keys(per).sort((a,b)=>per[b]-per[a])[0];if(top!==undefined&&Object.keys(per).length>1)sc=sc.filter(s=>s.v===top)}
+  const rts=sc.map(s=>s.r).filter(Boolean);
   const ds=sc.map(s=>s.s).filter(Boolean).sort(),de=sc.map(s=>s.e).filter(Boolean).sort();const vs=[...new Set(sc.map(s=>s.v).filter(Boolean))];
-  return {start:ds[0]||'',end:de[de.length-1]||'',venue:vs.length===1?vs[0]:'',venues:vs,book:(sc.find(s=>s.b)||{}).b||''}}
+  return {start:ds[0]||'',end:de[de.length-1]||'',venue:vs.length===1?vs[0]:'',venues:vs,book:(sc.find(s=>s.b)||{}).b||'',rt:rts[0]||0}}
 function dtRes(e,type){const x=dtSum(e);const d=x.start&&x.end&&x.start!==x.end?fmtD(x.start)+' – '+fmtD(x.end):x.start?fmtD(x.start):'';
   return {title:e.n,sub:[x.venue||(x.venues.length>1?x.venues.length+' venues':''),d].filter(Boolean).join(' · '),img:e.img||'',ext:{dt:e.i},dtE:e,src:'Data Thistle'}}
 function dtSearch(type,q){const k=DT_KIND[type];if(!lst||!lst.events||!k)return [];const w=norm(q).split(' ').filter(Boolean);if(!w.length)return [];
@@ -383,15 +386,18 @@ function dtSearch(type,q){const k=DT_KIND[type];if(!lst||!lst.events||!k)return 
     .sort((a,b)=>(norm(b.n)===norm(q))-(norm(a.n)===norm(q))||(norm(b.n).startsWith(norm(q)))-(norm(a.n).startsWith(norm(q))))
     .slice(0,10).map(e=>dtRes(e,type))}
 /* fill in blanks only: never overwrite dates, venues or pictures you set yourself */
-function applyDt(it,e){const x=dtSum(e,it.venue);let ch=false;const set=(k,v)=>{if(v&&!it[k]){it[k]=v;ch=true}};
+function applyDt(it,e){const x=dtSum(e,it.venue);let ch=false;it.dtSet=it.dtSet||{};
+  const set=(k,v)=>{if(!v||(it[k]&&it[k]!==it.dtSet[k]))return;if(it[k]!==v){it[k]=v;ch=true}if(it.dtSet[k]!==v){it.dtSet[k]=v;ch=true}};
   it.ext=it.ext||{};if(it.ext.dt!==e.i){it.ext.dt=e.i;delete it.ext.dtNo;ch=true}
   if(x.book&&it.ext.book!==x.book){it.ext.book=x.book;ch=true}if(e.w&&it.ext.dtWeb!==e.w){it.ext.dtWeb=e.w;ch=true}
   if(e.img&&!it.img){it.img=e.img;it.imgSrc='';ch=true}
   set('venue',x.venue);
-  if(it.type==='theatre'){set('date',x.start);set('end',x.end)}else{if(x.start&&x.start>today())set('opens',x.start);set('date',x.end)}
+  if(it.type==='theatre'){set('date',x.start);set('end',x.end);if(x.rt&&!it.runtime){it.runtime=x.rt;ch=true}}else{if(x.start&&x.start>today())set('opens',x.start);set('date',x.end)}
   return ch}
 function applyListings(){if(!lst||!lst.events)return false;let ch=false;const byId=new Map(lst.events.map(e=>[e.i,e]));
   for(const it of items()){if(!DT_KIND[it.type]||it.status==='done'||it.status==='dropped')continue;const ext=it.ext||{};
+    /* linked before auto-filled dates were tracked: treat the dates it has as Data Thistle's, so they can be corrected */
+    if(ext.dt&&!it.dtSet){it.dtSet={date:it.date||'',end:it.end||'',opens:it.opens||'',venue:it.venue||''};ch=true}
     if(ext.dt){const e=byId.get(ext.dt);if(e&&applyDt(it,e)){it.u=now();S.items[it.id]=it;ch=true}continue}
     if(ext.dtNo||linked(it))continue;
     let c=lst.events.filter(e=>(e.k===it.type||(it.type==='exhibition'&&e.k!=='theatre'))&&norm(e.n)===norm(it.title));
@@ -429,7 +435,7 @@ function applyFeeds(){if(!feeds)return;let ch=false;
     /* only apply Goodreads progress when it has changed there, so pages typed in here aren't overwritten by an older value */
     const grKey=b.page!=null?'p'+b.page:b.pct!=null?'%'+b.pct:null;
     if(grKey&&grKey!==it.grSeen){it.grSeen=grKey;c=true;
-      if(b.page!=null){it.page=b.page;if(b.pages)it.pages=b.pages}else if(it.pages||b.pages){it.pages=it.pages||b.pages;it.page=Math.round(it.pages*b.pct/100)}
+      it.act=now();if(b.page!=null){it.page=b.page;if(b.pages)it.pages=b.pages}else if(it.pages||b.pages){it.pages=it.pages||b.pages;it.page=Math.round(it.pages*b.pct/100)}
       it.pdate=b.date||today()}
     if(!it.pages&&b.pages){it.pages=b.pages;c=true}
     if(c){it.u=now();ch=true}}
@@ -626,7 +632,7 @@ function subline(it){
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
 const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.relNote==='Premiere')?it.relAuto:'');
-function setStatus(it,s){if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
+function setStatus(it,s){if(it.status!==s&&s==='hold')it.holdAt=now();if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
@@ -661,7 +667,7 @@ function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx
 function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
 const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',first:'Original release, oldest first',firstNew:'Original release, newest first',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
 function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
-view.sort=ls.get('lifelog.sort',{});
+view.sort=ls.get('lifelog.sort',{});if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
 const firstKey=i=>i.first||(yearOf(i)?String(yearOf(i)):'~');
@@ -676,8 +682,32 @@ function sortBy(a,mode){const cmp={
   release:(x,y)=>(dkey(relOf(x))||'z').localeCompare(dkey(relOf(y))||'z'),
   director:(x,y)=>String(x.dir||'~').localeCompare(String(y.dir||'~'))||ordGet(x)-ordGet(y)}[mode];
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
-function sortSel(key,type){const cur=view.sort[key]||'custom';return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
-function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
+function sortSel(key,type){const cur=view.sort[key]||(TYPES[key]?'smart':'custom');return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
+/* Automatic order, per type and status (Setup's sort menu can still pick another) */
+const SMART_CUSTOM={book:['want'],comic:['want'],game:['want']};
+const smartCustom=(type,st)=>(SMART_CUSTOM[type]||[]).includes(st);
+const upd=i=>i.act||i.u||0,holdAt=i=>i.holdAt||i.u||0;
+const seenOn=i=>i.doneDate||(isDay(i.visit)?i.visit:'')||'';
+function runKey(i){const t=today(),th=i.type==='theatre',st=dkey(th?i.date:i.opens)||'',en=dkey(th?i.end:i.date)||'';
+  return st&&st>t?st:en||st||'~'}
+function relKey(i){return dkey(relOf(i))||dkey(i.first)||(yearOf(i)?yearOf(i)+'-07-01':'')}
+function smartCmp(type,st){
+  if(st==='done')return (x,y)=>seenOn(y).localeCompare(seenOn(x))||upd(y)-upd(x);
+  if(st==='hold')return (x,y)=>holdAt(y)-holdAt(x);
+  if(st==='dropped')return (x,y)=>upd(y)-upd(x);
+  if(type==='theatre'||type==='exhibition'){
+    if(st==='doing')return (x,y)=>(dkey(x.visit)||'~').localeCompare(dkey(y.visit)||'~')||runKey(x).localeCompare(runKey(y));
+    return (x,y)=>((isDay(x.visit)?x.visit:runKey(x))).localeCompare(isDay(y.visit)?y.visit:runKey(y))}
+  if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);return ((a&&a.date)||'~').localeCompare((b&&b.date)||'~')};
+  if((type==='tv'||type==='film')&&st==='want'){const cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
+    /* last 12 months first (oldest to newest), then everything older (oldest first), undated last */
+    const band=i=>{const k=relKey(i);return !k?2:k>=cut?0:1};
+    return (x,y)=>band(x)-band(y)||relKey(x).localeCompare(relKey(y))}
+  if(st==='doing')return (x,y)=>upd(y)-upd(x);
+  return null}
+function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}
+  if(a.length&&a.every(i=>i.type===a[0].type)){const ty=a[0].type;if(smartCustom(ty,st))return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));const c=smartCmp(ty,st);if(c)return a.sort((x,y)=>c(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title)))}
+  return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
 function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
   const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
 
@@ -697,10 +727,10 @@ const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
 function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+days*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
   for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
-    if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit),i.visit])}
+    if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit)+(i.vtime?' '+i.vtime:''),i.visit])}
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
     else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
-    else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit),i.visit]);
+    else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:'')+(i.venue?' · '+i.venue:''),i.visit]);
     else if(i.type==='tv'){
       if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
       if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
@@ -742,14 +772,14 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   const keys=stKeys(type);const counts=keys.map(s=>all.filter(i=>i.status===s).length);
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
-  const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'custom');const ro=view.reorder==='tab:'+type+':'+(sel||'');
+  const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'smart');const ro=view.reorder==='tab:'+type+':'+(sel||'');
   const releasing=(type==='film'||type==='tv'||type==='game')?all.filter(i=>(i.status==='want'||i.status==='hold')&&relOf(i)&&isFuture(relOf(i))):[];const relSet=new Set(releasing.map(i=>i.id));
   const groupsOf=(s,a)=>{if(type==='book'&&s==='want'&&(mode==='custom'||mode==='smart')&&a.some(i=>i.plan)){const ms=[...new Set(a.map(i=>i.plan).filter(Boolean))].sort();return [...ms.map(m=>[fmtMonth(m),a.filter(i=>i.plan===m)]),['Later',a.filter(i=>!i.plan)]].filter(g=>g[1].length)}
     if(mode==='director'){const ds=[...new Set(a.map(i=>i.dir||''))].sort((x,y)=>(!x)-(!y)||x.localeCompare(y));return ds.map(d=>[d||'Director not known',a.filter(i=>(i.dir||'')===d)])}
     return [[null,a]]};
-  const blockOf=(a)=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i)).join('')}</div>`;
+  const blockOf=(a,canRo=true)=>ro&&canRo?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i)).join('')}</div>`;
   const sec=s=>{let a=sortItems(all.filter(i=>i.status===s&&!relSet.has(i.id)),s,mode,ctx);if(!a.length)return '';const lim=!ro&&s==='done'&&st==='all'&&!view.doneAll[type]&&a.length>18&&mode!=='director';const shown=lim?a.slice(0,18):a;
-    return `<section><h3>${esc(stLabel(type,s))} <small>${a.length}</small></h3>${groupsOf(s,shown).map(([g,x])=>(g?`<h4 class="sub">${esc(g)} <small>${x.length}</small></h4>`:'')+blockOf(x)).join('')}${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
+    return `<section><h3>${esc(stLabel(type,s))} <small>${a.length}</small></h3>${groupsOf(s,shown).map(([g,x])=>(g?`<h4 class="sub">${esc(g)} <small>${x.length}</small></h4>`:'')+blockOf(x,mode!=='smart'||smartCustom(type,s))).join('')}${lim?`<p><button class="btn sm" data-act="doneall" data-t="${type}">Show all ${a.length}</button></p>`:''}</section>`};
   const relSec=releasing.length&&(st==='all'||st==='want')?`<section><h3>Upcoming <small>${releasing.length} · ${type==='game'?'release dates':'UK dates'}</small></h3><div class="grid">${releasing.sort((a,b)=>dkey(relOf(a)).localeCompare(dkey(relOf(b)))).map(i=>card(i)).join('')}</div></section>`:'';
   const order=st==='all'?SEC_ORDER.filter(k=>keys.includes(k)):[st];const body=order.map(k=>(k==='want'?relSec:'')+sec(k)).join('')+(order.includes('want')?'':relSec);
   const venueRow=vkind&&vs.length?`<div class="chips sx" role="group" aria-label="Venues"><button class="chip" data-act="vsel" data-t="${type}" data-v="" aria-pressed="${!vsel}">All venues</button>${vs.map(v=>`<button class="chip" data-act="vsel" data-t="${type}" data-v="${esc(v.name)}" aria-pressed="${norm(vsel)===norm(v.name)}">${esc(v.name)}<span>${items().filter(i=>i.type===type&&norm(i.venue)===norm(v.name)).length}</span></button>`).join('')}</div>`:'';
@@ -758,7 +788,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   const onAtSec=onAt.length?`<section><h3>Also on at ${esc(vsel)} <small>${onAt.length} · from Data Thistle</small></h3><div class="list">${onAt.map(([e,x])=>`<div class="li">${e.img?`<img src="${esc(e.img)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:none">`:''}<span class="grow"><b>${esc(e.n)}</b><div class="meta">${esc(x.start&&x.start>today()?'Starts '+fmtD(x.start)+(x.end?' · ends '+fmtD(x.end):''):x.end?'Until '+fmtD(x.end):'')}</div></span>${safeUrl(x.book)?`<a class="btn sm" href="${esc(x.book)}" target="_blank" rel="noopener">Tickets</a>`:''}<button class="btn sm" data-act="dtadd" data-t="${type}" data-i="${esc(e.i)}" aria-label="Add ${esc(e.n)}">+ Add</button></div>`).join('')}</div></section>`:'';
   const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}${tl.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:lists:${type}">Reorder</button>`:''}</div>`;
   const listRowFinal=view.reorder==='chips:lists:'+type?`<div style="margin-bottom:16px">${reorderList(tl,'chips','lists')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:listRow;
-  return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. Each status section is ordered separately.</p>`:''}
+  return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'||(mode==='smart'&&(SMART_CUSTOM[type]||[]).length)?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. ${mode==='smart'?'In Automatic order only the to-read/to-play section is yours to arrange.':'Each status section is ordered separately.'}</p>`:''}
   ${listRowFinal}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
   ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
   ${(type==='film'||type==='book')&&!sel&&repoFromSite()?`<p style="margin:-6px 0 14px"><button class="btn sm" data-act="feednow" ${refreshing?'disabled':''}>${refreshing?'Refreshing…':`Refresh from ${type==='film'?'Letterboxd':'Goodreads'} now`}</button> <span class="small muted">${feeds&&feeds.updated?'Last checked '+esc(ago(String(feeds.updated).slice(0,10))):''}</span></p>`:''}
@@ -952,7 +982,7 @@ function icsText(it){const esc2=v=>String(v||'').replace(/\\/g,'\\\\').replace(/
   const e=it.ext||{},book=safeUrl(e.book)?e.book:safeUrl(it.link)?it.link:'';
   const what={theatre:'Theatre',film:'Cinema',exhibition:'Exhibition'}[it.type]||'';
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Life Log//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT','UID:'+it.id+'-'+d+'@lifelog','DTSTAMP:'+stamp];
-  if(/^\d{2}:\d{2}$/.test(it.vtime||'')){const [h,m]=it.vtime.split(':').map(Number);const st=new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8),h,m));const mins=it.type==='film'&&+it.runtime?+it.runtime+30:(CAL_MINS[it.type]||120);const en=new Date(st.getTime()+mins*6e4);
+  if(/^\d{2}:\d{2}$/.test(it.vtime||'')){const [h,m]=it.vtime.split(':').map(Number);const st=new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8),h,m));const mins=it.type==='film'&&+it.runtime?+it.runtime+30:it.type==='theatre'&&+it.runtime?+it.runtime:(CAL_MINS[it.type]||120);const en=new Date(st.getTime()+mins*6e4);
     const f=x=>x.toISOString().slice(0,16).replace(/[-:]/g,'')+'00';
     L.push('DTSTART;TZID=Europe/London:'+f(st),'DTEND;TZID=Europe/London:'+f(en));
     L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc2(it.title),'TRIGGER:-PT2H','END:VALARM')}
@@ -1004,12 +1034,15 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn" data-act="covers" data-id="${esc(it.id)}">Choose another cover</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
 const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
+const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
+  if(it.type==='film'&&(it.status!=='done'||it.venue))f.push(`<label class="f">Cinema<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-cinema" placeholder="e.g. Prince Charles Cinema"></label><datalist id="vdl-cinema">${[...new Set(items().filter(i=>i.type==='film'&&i.venue).map(i=>i.venue))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`);
   if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
-  if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`,`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`);
-  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
+  if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`,RUNF(it));
+  if(it.type==='theatre')f.push(RUNF(it));
+  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
   if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
   if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
@@ -1361,7 +1394,7 @@ migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(bac
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__shelf={checkUpdate,get build(){return BUILD},get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
+window.__shelf={checkUpdate,get build(){return BUILD},get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,sortItems,smartCmp,relKey,runKey,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
 }
 </script>
 </body>
