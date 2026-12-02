@@ -430,7 +430,7 @@ function applyFeeds(){if(!feeds)return;let ch=false;
   for(const b of gr.reading||[]){const it=findBook(b);if(!it)continue;let c=false;
     /* a shelf only moves a book when it newly appears on that shelf, and only out of "To read": your own status here always wins */
     if(it.grShelf!=='reading'){it.grShelf='reading';if(it.status==='want')it.status='doing';c=true}
-    if(b.img&&it.imgSrc!=='you'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr';c=true}
+    if(b.img&&it.imgSrc!=='you'&&it.imgSrc!=='hc'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr';c=true}
     if(b.id&&!(it.ext&&it.ext.gr)){it.ext={...(it.ext||{}),gr:b.id};c=true}
     /* only apply Goodreads progress when it has changed there, so pages typed in here aren't overwritten by an older value */
     const grKey=b.page!=null?'p'+b.page:b.pct!=null?'%'+b.pct:null;
@@ -441,7 +441,7 @@ function applyFeeds(){if(!feeds)return;let ch=false;
     if(c){it.u=now();ch=true}}
   for(const b of gr.read||[]){const it=findBook(b);if(!it||it.grShelf==='read')continue;it.grShelf='read';
     if(it.status!=='done'&&it.status!=='dropped'){it.status='done';it.doneDate=b.date||today();if(it.pages)it.page=it.pages}
-    if(b.img&&it.imgSrc!=='you'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr'}it.u=now();ch=true}
+    if(b.img&&it.imgSrc!=='you'&&it.imgSrc!=='hc'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr'}it.u=now();ch=true}
   for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;const key=f.link||(f.date+f.title);if(it.lbSeen===key)continue;let c=true;it.lbSeen=key;
     if(it.status!=='done')it.status='done';
     if(f.date&&(!it.doneDate||f.date>it.doneDate))it.doneDate=f.date;
@@ -463,6 +463,24 @@ async function wikiSearch(q,type){const j=await getJSON(`https://en.wikipedia.or
   const pages=Object.values((j.query||{}).pages||{}).sort((a,b)=>a.index-b.index);
   return pages.map(p=>({first:((p.description||'').match(/\b(1[89]\d\d|20\d\d)\b/)||[])[0]||'',title:p.title.replace(/ \((\d{4} )?(film|video game|play|musical|comics|comic|TV series|novel)\)$/i,''),sub:p.description||'',img:p.thumbnail&&p.thumbnail.source,ext:{wd:p.pageprops&&p.pageprops.wikibase_item,wp:p.title}}))}
 const gbImg=v=>{const l=(v.imageLinks||{});const u=l.thumbnail||l.smallThumbnail||'';return u?u.replace(/^http:/,'https:').replace('&edge=curl','')+'&fife=w480':''};
+/* Hardcover (books) through the same Cloudflare worker as IGDB */
+const lastName=a=>norm(a||'').split(' ').pop();
+function hcRes(d){const auth=(d.author_names||[])[0]||'';const yr=d.release_year||((d.release_date||'').slice(0,4))||'';
+  const fs=d.featured_series||{};const ser=fs.series&&fs.series.name?fs.series.name+(fs.position?' #'+fs.position:''):((d.series_names||[])[0]||'');
+  return {title:d.title,author:auth,sub:[auth,yr].filter(Boolean).join(' · '),first:/^\d{4}-\d{2}-\d{2}$/.test(d.release_date||'')?d.release_date:yr?String(yr):'',
+    img:(d.image&&d.image.url)||'',pages:+d.pages||0,series:ser,ext:{hc:d.id,hcUrl:d.slug?'https://hardcover.app/books/'+d.slug:''},src:'Hardcover'}}
+async function hcSearch(q){const b=igdbBase();if(!b||!cfg.hc)throw new Error('Hardcover not set up');const j=await getJSON(b+'/?books='+enc(q));
+  if(j&&j.error)throw new Error(j.error);if(j&&j.errors)throw new Error((j.errors[0]||{}).message||'Hardcover error');
+  let res=(((j||{}).data||{}).search||{}).results;if(typeof res==='string'){try{res=JSON.parse(res)}catch{res={}}}
+  return ((res||{}).hits||[]).map(h=>h.document||h).filter(d=>d&&d.title).map(hcRes)}
+/* books you already have: Hardcover covers, page counts and series, once; exact title and author only */
+async function backfillHardcover(){if(!cfg.hc||!igdbBase()||!navigator.onLine)return;const t=now();
+  const todo=items().filter(i=>i.type==='book'&&!(i.ext&&i.ext.hc)&&(!i.hcTry||t-i.hcTry>30*864e5));
+  for(const i of todo){try{const auth=(i.sub||'').split(' · ')[0];const r=(await hcSearch(i.title+(auth?' '+auth:''))).filter(x=>norm(x.title)===norm(i.title)&&(!auth||!x.author||lastName(x.author)===lastName(auth)));
+      if(r[0]){const x=r[0];i.ext={...(i.ext||{}),...x.ext};if(x.img&&i.imgSrc!=='you'){i.img=x.img;i.imgSrc='hc'}if(!i.pages&&x.pages)i.pages=x.pages;if(!i.series&&x.series)i.series=x.series}}
+    catch(e){if(!navigator.onLine||/token|not set/i.test(e.message))break}
+    i.hcTry=t;i.u=now();S.items[i.id]=i;await new Promise(r=>setTimeout(r,1100))}
+  if(todo.length){persist();renderAll()}}
 async function googleBooks(q,n=10){const j=await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${enc(q)}&maxResults=${n}&printType=books`);
   return (j.items||[]).map(x=>{const v=x.volumeInfo||{};const isbn=((v.industryIdentifiers||[]).find(i=>i.type==='ISBN_13')||{}).identifier||'';
     return {title:v.title+(v.subtitle&&v.title.length<12?': '+v.subtitle:''),author:(v.authors||[])[0]||'',first:(v.publishedDate||'').slice(0,4),sub:[(v.authors||[])[0],(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' · '),img:gbImg(v),pages:v.pageCount||0,isbn,ext:{gb:x.id,isbn}}})}
@@ -525,7 +543,11 @@ async function search(type,q){
     /* Google Books usually has a sharper cover: use it where the titles match */
     gb=gb||[];for(const x of r){const g=gb.find(g=>norm(g.title)===norm(x.title)&&(!x.author||!g.author||norm(g.author).split(' ').pop()===norm(x.author).split(' ').pop()));if(g){if(g.img)x.img=g.img;if(!x.pages&&g.pages)x.pages=g.pages;if(!x.ext.isbn&&g.isbn)x.ext.isbn=g.isbn}}
     for(const g of gb)if(r.length<12&&!r.some(x=>norm(x.title)===norm(g.title)))r.push(g);
-    if(type==='comic'&&r.length<4)return r.concat(await wikiSearch(q,type));return r}
+    if(type==='comic'&&r.length<4)return r.concat(await wikiSearch(q,type));
+    if(type==='book'&&cfg.hc&&igdbBase()){try{const h=await hcSearch(q);if(h.length){
+      for(const x of h){const o=r.find(o=>norm(o.title)===norm(x.title)&&(!o.author||!x.author||lastName(o.author)===lastName(x.author)));if(o){x.ext={...o.ext,...x.ext};if(!x.img)x.img=o.img;if(!x.pages)x.pages=o.pages}}
+      return h.concat(r.filter(o=>!h.some(x=>norm(x.title)===norm(o.title)))).slice(0,15)}}catch{}}
+    return r}
   if(type==='game'&&igdbBase()){try{const r=await igdbSearch(q);if(r.length)return r}catch(e){if(!navigator.onLine)throw e}}
   if(type==='game'&&(cfg.gb||cfg.rawg)){
     /* Giant Bomb's API has been offline since its 2025 relaunch: fall back to RAWG, then Wikipedia */
@@ -645,6 +667,7 @@ function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(it.type==='comic'){L.push(['League of Comic Geeks',safeUrl(e.locg)||`https://leagueofcomicgeeks.com/search?keyword=${q}`]);if(safeUrl(e.cvUrl))L.push(['Comic Vine',e.cvUrl])}
   if(it.type==='tv'&&e.tvmaze)L.push(['TVmaze',`https://www.tvmaze.com/shows/${enc(e.tvmaze)}`]);
   if(e.imdb)L.push(['IMDb',`https://www.imdb.com/title/${enc(e.imdb)}/`]);
+  if(it.type==='book'&&safeUrl(e.hcUrl))L.push(['Hardcover',e.hcUrl]);
   if(it.type==='game'){L.push(['Backloggd',`https://backloggd.com/search/games/${q}/`]);if(safeUrl(e.igdbUrl))L.push(['IGDB',e.igdbUrl]);if(safeUrl(e.gbUrl))L.push(['Giant Bomb',e.gbUrl]);if(safeUrl(e.rawgUrl))L.push(['RAWG',e.rawgUrl])}
   if(safeUrl(e.book))L.push(['Book tickets',e.book]);
   if(safeUrl(e.dtWeb)&&!safeUrl(it.link)){let h='Website';try{h=new URL(e.dtWeb).hostname.replace(/^www\./,'')}catch{}L.push([h,e.dtWeb])}
@@ -685,7 +708,7 @@ function setStatus(it,s){if(it.status!==s&&s==='hold')it.holdAt=now();if(it.stat
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
-  for(const k of ['pages','page','year','doneDate','rating','first'])if(r[k])it[k]=r[k];if(type==='game'&&r.rel)it.rel=r.rel;if(it.status==='done'&&!it.doneDate)it.doneDate=today();
+  for(const k of ['pages','page','year','doneDate','rating','first','series'])if(r[k])it[k]=r[k];if(r.ext&&r.ext.hc&&r.img)it.imgSrc='hc';if(type==='game'&&r.rel)it.rel=r.rel;if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
   it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
   if(r.dtE){applyDt(it,r.dtE);it.sub=dtSum(r.dtE,it.venue).venue||''}
@@ -940,6 +963,8 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
   <p class="small">Upcoming issues: ${rels&&rels.ok?`${(rels.list||[]).length} issues in the next ten weeks, from Metron`:rels&&rels.error&&rels.error!=='METRON_TOKEN not set'?`<span class="over">Metron: ${esc(rels.error)}</span>`:locg&&(locg.releases||[]).length?`${locg.releases.length} issues from League of Comic Geeks`:'<span class="muted">add a free Metron token to get release dates (see the README)</span>'}</p>
   <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
+  <section class="panel"><h3>Books</h3><p class="muted small">Searches <a href="https://hardcover.app" target="_blank" rel="noopener">Hardcover</a> first for cleaner details, covers and series, then Open Library and Google Books. Needs your worker (its address goes in Games below) with a <code>HARDCOVER_TOKEN</code> secret.</p>
+  <form id="hcform" class="form"><label class="f" style="flex-direction:row;align-items:center;gap:8px;min-height:auto"><input type="checkbox" name="hc" ${cfg.hc?'checked':''} style="width:20px;height:20px"> Use Hardcover</label><button class="btn">Save</button>${cfg.hc?'<button class="btn" type="button" data-act="hctest">Test</button>':''}</form><p class="small muted" id="hcmsg"></p></section>
   <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Best: your own IGDB worker (paste its address below). Otherwise a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
   <form id="gamekeys" style="display:grid;gap:8px"><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="igdb" placeholder="IGDB worker address, e.g. https://lifelog-games.you.workers.dev" aria-label="IGDB worker address" value="${esc(cfg.igdb||'')}" autocomplete="off"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.igdb||cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
   <section class="panel"><h3>Home screen widget</h3><p class="muted small">Shows what's coming up, what you're in the middle of, tasks and friends to see. It uses the free <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> app, and reads a small summary that Life Log saves each time it syncs. Widgets you add on your iPhone can also go on your Mac desktop.</p>
@@ -1007,7 +1032,7 @@ function comicBlock(it){const t=today();
       <p><button class="btn sm" data-act="refiss" data-id="${esc(it.id)}">Refresh issue list</button> <span class="small muted">From Comic Vine${it.issAt?', updated '+esc(ago(new Date(it.issAt).toISOString().slice(0,10))):''}</span></p></div>`}
   return `<div class="blk"><h3>Issues</h3>${upcomingLine(it)}<p class="muted small">${cfg.cv?(it.ext&&it.ext.cv?'Issue list not loaded yet.':'Link this series to Comic Vine to tick off issues.'):'Add a Comic Vine key in Setup to see and tick off every issue.'}</p>
     ${cfg.cv?(it.ext&&it.ext.cv?`<button class="btn" data-act="refiss" data-id="${esc(it.id)}">Load issues</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on Comic Vine</button>`):''}</div>`}
-const DB_KEYS=['igdb','igdbUrl','dt','book','dtWeb','ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
+const DB_KEYS=['hc','hcUrl','igdb','igdbUrl','dt','book','dtWeb','ol','gr','isbn','gb','wd','wp','tmdb','lbx','tvmaze','imdb','cv','cvUrl','rawg','rawgUrl','gbUrl','netc','web','uk'];
 const linked=it=>DB_KEYS.some(k=>(it.ext||{})[k])||(!!it.img&&it.imgSrc!=='you');
 function unlinkItem(it){const keep={};for(const [k,v] of Object.entries(it.ext||{}))if(!DB_KEYS.includes(k))keep[k]=v;it.ext=keep;
   if(it.imgSrc!=='you')it.img='';it.sub='';for(const k of ['pages','first','year','relAuto','relNote','eps','epsAt','seen','iss','issAt','seenI','grShelf'])delete it[k];
@@ -1094,6 +1119,7 @@ const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Dat
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
+  if(it.type==='book')f.push(`<label class="f">Series<input type="text" data-set="series" value="${esc(it.series||'')}" placeholder="e.g. The Expanse #2"></label>`);
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
@@ -1321,7 +1347,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'atype':view.sheet.type=b.dataset.t;view.sheet.results=null;$('#sheet').innerHTML=addSheet();if(view.sheet.q)runSearch();break;
   case'astatus':view.sheet.status=b.dataset.s;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));break;
   case'pick':{const s=view.sheet,r=s.results[+b.dataset.i];
-    if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;if(r.dtE){applyDt(t,r.dtE);t.sub=dtSum(r.dtE,t.venue).venue||''}put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
+    if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;if(r.series)t.series=r.series;if(r.ext&&r.ext.hc&&r.img&&t.imgSrc!=='you'&&t.img===r.img)t.imgSrc='hc';if(r.dtE){applyDt(t,r.dtE);t.sub=dtSum(r.dtE,t.venue).venue||''}put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
     else{const n=newItem(s.type,r,s.status||'want',s.list);toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
   case'manual':{const s=view.sheet;const n=newItem(s.type,{title:s.q},s.status||'want',s.list);toast('Added '+n.title);closeSheet();break}
   case'sadd':case'saddall':{const t=b.dataset.t;const sg=suggestions(t).filter(x=>a==='saddall'||x.key===b.dataset.k);for(const x of sg)newItem(t,x.r,x.status);toast(sg.length>1?`Added ${sg.length}`:'Added');applyFeeds();renderAll();break}
@@ -1352,6 +1378,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
   case'icommit':commitImport();break;
   case'ical':addToCalendar(S.items[b.dataset.id]);break;
+  case'hctest':{const m=$('#hcmsg');m.textContent='Testing…';hcSearch('Project Hail Mary').then(r=>m.textContent=`Working: ${r.length} results for "Project Hail Mary"${r[0]?' (top: '+r[0].title+(r[0].author?', '+r[0].author:'')+')':''}`).catch(e=>m.textContent='Not working: '+e.message);break}
   case'datesall':refreshAllDates(true);break;
   case'wcopy':copyWidget();break;
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
@@ -1400,6 +1427,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='newtcat'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newtcat=false;view.tcat=id;put('tcats',{id,name:n,added:now(),ord:Math.max(0,...Object.values(S.tcats).map(c=>c.ord??0))+1000})}return}
   if(f.id==='newgroup'){const n=String(d.get('n')).trim();if(n){const id=uid();view.newgrp=false;view.grp=id;const mx=Math.max(0,...Object.values(S.groups).map(g=>g.ord??0));put('groups',{id,name:n,last:'',log:[],ord:mx+1000})}return}
   if(f.id==='newtask'){const n=String(d.get('n')).trim();if(n){const cat=view.tcat&&S.tcats[view.tcat]?view.tcat:String(d.get('c')||'');put('tasks',{id:uid(),text:n,due:d.get('d')||'',done:false,added:now(),cat,ord:topOrd(Object.values(S.tasks).filter(t=>t.cat===cat))});setTimeout(()=>{const i=$('#newtask input');i&&i.focus()},0)}return}
+  if(f.id==='hcform'){const was=cfg.hc;cfg.hc=!!d.get('hc');saveCfg();toast('Saved');if(cfg.hc&&!was)setTimeout(backfillHardcover,500);renderAll();return}
   if(f.id==='gamekeys'){const hadIg=cfg.igdb;cfg.igdb=String(d.get('igdb')||'').trim();if(cfg.igdb&&cfg.igdb!==hadIg)setTimeout(backfillIgdb,500);cfg.gb=String(d.get('gb')||'').trim();cfg.rawg=String(d.get('rawg')||'').trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='cvkey'){cfg.cv=String(d.get('k')).trim();saveCfg();toast('Saved');renderAll();return}
   if(f.id==='tmdb'){cfg.tmdb=String(d.get('k')).trim();saveCfg();toast('Saved');return}
@@ -1409,7 +1437,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     view.imp={data,filter:'all',open:null};location.hash='import';setTimeout(runLookups,50);return}
   if(f.classList.contains('isearch')){const e=view.imp&&view.imp.data.media[+f.dataset.k];if(!e)return;const q=String(d.get('q')||'').trim();if(!q)return;e.q=q;
     try{e.results=(await search(e.type,q)).slice(0,6);const bm=bestMatch(q,e.results);e.pick=bm.i;e.flag=false;e.look='done'}catch(err){toast(navigator.onLine?'Search failed':"You're offline")}renderAll();return}});
-async function autoLook(it){try{const r=(await search(it.type,it.title))[0];if(!r)return;const t=S.items[it.id];if(!t)return;t.img=r.img||'';t.sub=r.sub||'';t.ext={...r.ext};if(r.pages)t.pages=r.pages;if(r.year)t.year=r.year;await enrich(t,true)}catch{}}
+async function autoLook(it){try{const r=(await search(it.type,it.title))[0];if(!r)return;const t=S.items[it.id];if(!t)return;t.img=r.img||'';t.sub=r.sub||'';t.ext={...r.ext};if(r.pages)t.pages=r.pages;if(r.year)t.year=r.year;if(r.series)t.series=r.series;if(r.ext&&r.ext.hc&&r.img&&t.imgSrc!=='you'&&t.img===r.img)t.imgSrc='hc';await enrich(t,true)}catch{}}
 /* drag the ≡ handle to reorder (mouse and touch) */
 let drag=null;
 document.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g)return;const row=g.closest('.ro');e.preventDefault();
@@ -1449,7 +1477,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
