@@ -563,9 +563,33 @@ function wdFirst(c){const all=(c.P577||[]).map(x=>({d:wdTime(x.mainsnak&&x.mains
   if(!all.length)return null;const pad=d=>(d+'-00-00').slice(0,10);all.sort((a,b)=>pad(a.d).localeCompare(pad(b.d)));
   let best=all[0];if(!fullDay(best.d)){const f=all.filter(x=>fullDay(x.d)&&x.d.startsWith(best.d));if(f.length)best={d:f[0].d,q:f[0].q||best.q}}
   return best}
-async function setFirstFromWd(items_,ents){const need=[];for(const [i,c] of items_){const b=wdFirst(c);if(!b)continue;if(fullDay(b.d)||!fullDay(i.first))i.first=b.d;i._fq=b.q;if(b.q)need.push(b.q)}
+async function setFirstFromWd(items_,force){const need=[];for(const [i,c] of items_){const b=wdFirst(c);if(!b)continue;if(force||fullDay(b.d)||!fullDay(i.first))i.first=b.d;if(force)delete i.firstWhere;i._fq=b.q;if(b.q)need.push(b.q)}
   let L={};if(need.length){try{L=await wdLabels([...new Set(need)].slice(0,50))}catch{}}
   for(const [i] of items_){if(i._fq&&L[i._fq])i.firstWhere=L[i._fq];delete i._fq}}
+/* re-check every film and TV date from the sources: original release (and where), UK release */
+let datesBusy=false;
+async function refreshAllDates(manual){if(datesBusy||!navigator.onLine)return;datesBusy=true;const msg=t=>{const m=$('#datesmsg');if(m)m.textContent=t};
+  const todo=items().filter(i=>(i.type==='film'||i.type==='tv')&&i.ext&&(i.ext.wd||i.ext.tmdb||i.ext.tvmaze));let n=0,changed=0;
+  const before=new Map(todo.map(i=>[i.id,[i.first,i.firstWhere,i.rel,i.relAuto].join('|')]));
+  try{
+    const wd=todo.filter(i=>i.ext.wd);
+    for(let k=0;k<wd.length;k+=50){const part=wd.slice(k,k+50);const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${part.map(i=>enc(i.ext.wd)).join('|')}&props=claims&format=json&origin=*`);
+      const pairs=part.map(i=>[i,(((j.entities||{})[i.ext.wd]||{}).claims)||{}]);await setFirstFromWd(pairs.filter(([i])=>i.type==='film'),true);
+      for(const [i,c] of pairs)if(i.type==='film'){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])i.rel=uk[0]}
+      n+=part.length;msg(`Checked ${n} of ${todo.length}…`)}
+    const k=String(cfg.tmdb||'').trim(),bearer=k.length>40,o=bearer?{headers:{Authorization:'Bearer '+k}}:{},q=bearer?'':'?api_key='+enc(k);
+    for(const i of todo){if(i.type==='film'&&i.ext.tmdb&&k){try{
+        const r=await getJSON(`https://api.themoviedb.org/3/movie/${enc(i.ext.tmdb)}/release_dates${q}`,o);const res=r.results||[];
+        const gb=(res.find(x=>x.iso_3166_1==='GB')||{}).release_dates||[];const pick=[3,2,4,5,6].map(t=>gb.filter(x=>x.type===t).map(x=>x.release_date.slice(0,10)).sort()[0]).find(Boolean);if(pick)i.rel=pick;
+        if(!fullDay(i.first)||!i.firstWhere){let best=null;for(const c of res)for(const d of c.release_dates||[]){const v=(d.release_date||'').slice(0,10);if(fullDay(v)&&(!best||v<best[0]))best=[v,c.iso_3166_1]}
+          if(best&&(!fullDay(i.first)||best[0]<i.first)){i.first=best[0];i.firstWhere=regionName(best[1])}}}catch{}await new Promise(r=>setTimeout(r,250))}
+      else if(i.type==='tv'&&i.ext.tvmaze){try{await loadEps(i);const sh=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(sh.premiered))i.first=sh.premiered;i.firstWhere=tvWhere(sh)}catch{}await new Promise(r=>setTimeout(r,700))}
+      else continue;
+      n++;if(n%5===0)msg(`Checked ${Math.min(n,todo.length)} of ${todo.length}…`)}
+    for(const i of todo){i.fdTry2=now();if(before.get(i.id)!==[i.first,i.firstWhere,i.rel,i.relAuto].join('|')){changed++;i.u=now()}S.items[i.id]=i}
+    persist();renderAll();ls.set('lifelog.dates3',1);msg(`Done: ${changed} of ${todo.length} films and shows had dates updated.`);if(manual||changed)toast(`Film and TV dates refreshed (${changed} updated)`)}
+  catch(e){msg('Stopped: '+(e.message||e)+'. It will try again next time.')}
+  finally{datesBusy=false}}
 function tvWhere(j){const n=j.network,w=j.webChannel;const c=(n&&n.country&&n.country.code)||(w&&w.country&&w.country.code);if(c)return regionName(c)+(n?'':' ('+w.name+')');return w&&w.name?w.name+', worldwide':''}
 async function backfillDates(){if(!navigator.onLine)return;const t=now();
   const todo=items().filter(i=>(i.type==='film'||i.type==='tv')&&(!fullDay(i.first)||!i.firstWhere)&&(!i.fdTry2||t-i.fdTry2>30*864e5)&&i.ext&&(i.ext.wd||i.ext.tmdb||i.ext.tvmaze));if(!todo.length)return;
@@ -717,6 +741,9 @@ function runKey(i){const t=today(),th=i.type==='theatre',st=dkey(th?i.date:i.ope
   return st&&st>t?st:en||st||'~'}
 function relKey(i){return dkey(relOf(i))||dkey(i.first)||(yearOf(i)?yearOf(i)+'-07-01':'')}
 /* first release anywhere: a full date when known, else a month or year (placed at its end so exact dates in it come first) */
+/* want to watch: anything released in the UK in the last 12 months goes by its UK date, older ones by their original release */
+function wantKey(i){const o=origKey(i),uk=dkey(i.rel||i.relAuto||''),cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
+  return uk&&uk>=cut?uk:o}
 function origKey(i){const f=String(i.first||'');if(/^\d{4}-\d{2}-\d{2}$/.test(f))return f;if(/^\d{4}-\d{2}$/.test(f))return f+'-99';const y=/^\d{4}$/.test(f)?f:yearOf(i)?String(yearOf(i)):'';if(y)return y+'-99-99';return dkey(relOf(i))||''}
 function smartCmp(type,st){
   if(st==='done')return (x,y)=>seenOn(y).localeCompare(seenOn(x))||upd(y)-upd(x);
@@ -725,11 +752,12 @@ function smartCmp(type,st){
   if(type==='theatre'||type==='exhibition'){
     if(st==='doing')return (x,y)=>(dkey(x.visit)||'~').localeCompare(dkey(y.visit)||'~')||runKey(x).localeCompare(runKey(y));
     return (x,y)=>((isDay(x.visit)?x.visit:runKey(x))).localeCompare(isDay(y.visit)?y.visit:runKey(y))}
-  if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);return ((a&&a.date)||'~').localeCompare((b&&b.date)||'~')};
+  /* weekly pull: next issue soonest first; then series with nothing announced, latest issue first */
+  if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);if(a&&b)return a.date.localeCompare(b.date);if(a||b)return a?-1:1;return lastIssueOut(y).localeCompare(lastIssueOut(x))};
   if((type==='tv'||type==='film')&&st==='want'){const cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
     /* last 12 months first (oldest to newest), then everything older (oldest first), undated last */
-    const band=i=>{const k=origKey(i);return !k?2:k.slice(0,4)+k.slice(4).replace(/99/g,'01')>=cut?0:1};
-    return (x,y)=>band(x)-band(y)||origKey(x).localeCompare(origKey(y))}
+    const band=i=>{const k=wantKey(i);return !k?2:k.slice(0,4)+k.slice(4).replace(/99/g,'01')>=cut?0:1};
+    return (x,y)=>band(x)-band(y)||wantKey(x).localeCompare(wantKey(y))}
   if(st==='doing')return (x,y)=>upd(y)-upd(x);
   return null}
 function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}
@@ -749,6 +777,8 @@ function upcomingIssues(it){const t=today(),k=seriesKey(it.title),seenNums=new S
   for(const r of (locg&&locg.releases)||[])if(seriesKey(r[0])===k&&keep(r[2])&&!seenNums.has(String(r[1]))&&!out.has(String(r[1])))out.set(String(r[1]),{num:String(r[1]),date:r[2],src:'League of Comic Geeks'});
   for(const p of it.pulls||[])if(keep(p.date)&&!seenNums.has(String(p.num))&&!out.has(String(p.num)))out.set(String(p.num),{num:String(p.num),date:p.date,src:'your pull list'});
   return [...out.values()].sort((a,b)=>a.date.localeCompare(b.date)||parseFloat(a.num)-parseFloat(b.num))}
+function lastIssueOut(it){const t=today(),k=seriesKey(it.title);let d='';const see=v=>{if(isDay(v)&&v<=t&&v>d)d=v};
+  for(const e of it.iss||[])see(e[3]);for(const r of (rels&&rels.list)||[])if(seriesKey(r[0])===k)see(r[2]);for(const r of (locg&&locg.releases)||[])if(seriesKey(r[0])===k)see(r[2]);return d}
 function nextIssueOut(it){return upcomingIssues(it)[0]||null}
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
@@ -930,6 +960,7 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
     <li>Optional: under the <b>Variables</b> tab, add <code>DATATHISTLE_TOWN</code> if you want somewhere other than London (several towns: separate with commas).</li>
     <li>Run the workflow (Actions → Build and deploy Life Log → Run workflow). In the log, the <b>Pull theatre and exhibition listings</b> step says how many it found.</li></ol>
     <p class="small muted">Matched something wrongly? Open it and use "Wrong match? Find the right one" or "Remove link".</p></details></section>
+  <section class="panel"><h3>Film and TV dates</h3><p class="muted small">Re-checks every linked film and show: original release (and where), and UK release. Takes a minute or two with a long list; you can keep using the app.</p><div class="form"><button class="btn" type="button" data-act="datesall">Refresh all dates</button></div><p class="small muted" id="datesmsg"></p></section>
   <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
   <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
   <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
@@ -1321,6 +1352,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'icancel':view.imp.stop=true;view.imp=null;location.hash='setup';break;
   case'icommit':commitImport();break;
   case'ical':addToCalendar(S.items[b.dataset.id]);break;
+  case'datesall':refreshAllDates(true);break;
   case'wcopy':copyWidget();break;
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
@@ -1417,7 +1449,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(backfillDates,6500);setTimeout(backfillIgdb,8000);
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
