@@ -98,6 +98,12 @@ input[type=text],input[type=number],input[type=date],input[type=time],input[type
 textarea{min-height:90px;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
 .form{display:flex;gap:8px;flex-wrap:wrap}.form>*{flex:1 1 160px}.form>.btn{flex:0 0 auto}
+.sp>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;min-height:30px}.sp>summary::-webkit-details-marker{display:none}
+.sp>summary h3{margin:0}.sp>summary::after{content:'›';color:var(--mute);font-size:20px;line-height:1;transition:transform .15s}.sp[open]>summary::after{transform:rotate(90deg)}
+.sp .spb{padding-top:10px}.st{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;margin-left:auto;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+.st.ok{background:color-mix(in srgb,#2f8f5b 15%,transparent);color:#2f8f5b}.st.off{background:var(--line);color:var(--mute)}.st.bad{background:color-mix(in srgb,#c0392b 15%,transparent);color:#c0392b}
+.sgh{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:22px 0 10px}
+.cols>.sp{align-self:start}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px}
 /* sheet */
 .scrim{position:fixed;inset:0;z-index:40;background:rgba(10,10,14,.45);display:flex;justify-content:flex-end;opacity:0;pointer-events:none;transition:opacity .18s}
@@ -203,15 +209,15 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 /* ---------- constants ---------- */
 /* statuses per tab, in the order you'd move through them */
 const TYPES={
-  tv:{name:'TV',one:'show',sts:[['want','Want to watch'],['doing','Watching'],['hold','On hold'],['done','Watched'],['dropped','Dropped']]},
-  film:{name:'Films',one:'film',sts:[['want','Want to watch'],['doing','Watching'],['done','Watched'],['dropped','Dropped']]},
+  tv:{name:'TV',one:'show',sts:[['want','Want to watch'],['doing','Watching'],['next','Next up'],['hold','On hold'],['done','Watched'],['dropped','Dropped']]},
+  film:{name:'Films',one:'film',sts:[['want','Want to watch'],['doing','Watching'],['next','Next up'],['done','Watched'],['dropped','Dropped']]},
   book:{name:'Books',one:'book',sts:[['want','To read'],['doing','Reading'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
   comic:{name:'Comics',one:'comic run',sts:[['want','To read'],['doing','Catching up'],['pull','Weekly pull'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
-  game:{name:'Games',one:'game',sts:[['want','To play'],['doing','Playing'],['hold','On hold'],['done','Played'],['dropped','Dropped']]},
+  game:{name:'Games',one:'game',sts:[['want','To play'],['doing','Playing'],['next','Next up'],['hold','On hold'],['done','Played'],['dropped','Dropped']]},
   theatre:{name:'Theatre',one:'show',sts:[['want','Considering'],['book','To book'],['doing','Booked'],['done','Seen'],['dropped','Missed']]},
   exhibition:{name:'Exhibitions',one:'exhibition',sts:[['want','Want to see'],['doing','Booked'],['done','Seen'],['dropped','Missed']]}
 };
-const SEC_ORDER=['doing','pull','book','want','hold','done','dropped'];
+const SEC_ORDER=['doing','pull','next','book','want','hold','done','dropped'];
 const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
 const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k==='pull'?'Weekly pull':k])[1];
 const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues'];
@@ -439,9 +445,13 @@ function applyFeeds(){if(!feeds)return;let ch=false;
       it.pdate=b.date||today()}
     if(!it.pages&&b.pages){it.pages=b.pages;c=true}
     if(c){it.u=now();ch=true}}
-  for(const b of gr.read||[]){const it=findBook(b);if(!it||it.grShelf==='read')continue;it.grShelf='read';
-    if(it.status!=='done'&&it.status!=='dropped'){it.status='done';it.doneDate=b.date||today();if(it.pages)it.page=it.pages}
-    if(b.img&&it.imgSrc!=='you'&&it.imgSrc!=='hc'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr'}it.u=now();ch=true}
+  for(const b of gr.read||[]){const it=findBook(b);if(!it)continue;let c=false;const d=isDay(b.date)?b.date:'';
+    if(it.grShelf!=='read'){it.grShelf='read';c=true;
+      if(it.status!=='done'&&it.status!=='dropped'){it.status='done';it.doneDate=d||today();if(it.pages)it.page=it.pages}
+      if(b.img&&it.imgSrc!=='you'&&it.imgSrc!=='hc'&&it.img!==b.img){it.img=b.img;it.imgSrc='gr'}}
+    /* your Goodreads "date read" wins, unless you've typed a different date here */
+    if(d&&it.grRead!==d){it.grRead=d;c=true;if(it.status==='done'&&it.doneSrc!=='you')it.doneDate=d}
+    if(c){it.u=now();ch=true}}
   for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;const key=f.link||(f.date+f.title);if(it.lbSeen===key)continue;let c=true;it.lbSeen=key;
     if(it.status!=='done')it.status='done';
     if(f.date&&(!it.doneDate||f.date>it.doneDate))it.doneDate=f.date;
@@ -659,7 +669,10 @@ async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/$
   /* UK dates only: UK channels, or streaming services that release worldwide on the same day */
   const ukOk=country==='GB'||(!net&&!!web&&!web.country);it.ext={...it.ext,netc:country,web:!net&&!!web,uk:ukOk};
   const t=today(),nx=it.eps.find(e=>e[4]&&e[4]>t);
-  if(ukOk&&nx&&nx[2]<=1){it.relAuto=nx[4];it.relNote=it.eps.some(e=>e[1]<nx[1])?'S'+nx[1]:'Premiere'}else{delete it.relAuto;delete it.relNote}}
+  if(nx&&nx[2]<=1){it.relAuto=nx[4];it.relNote=it.eps.some(e=>e[1]<nx[1])?'S'+nx[1]:'Premiere';it.relUS=!ukOk}else{delete it.relAuto;delete it.relNote;delete it.relUS}
+  /* a show you'd finished: when a new season starts airing after you marked it watched, it goes back to Watching */
+  if(it.status==='done'&&isDay(it.doneDate)){const since=it.doneDate;const seenS=Math.max(0,...it.eps.filter(e=>it.seen[e[0]]).map(e=>e[1]));const lastDoneS=seenS||Math.max(0,...it.eps.filter(e=>e[4]&&e[4]<=since).map(e=>e[1]));
+    if(it.eps.some(e=>e[1]>lastDoneS&&e[4]&&e[4]<=t&&e[4]>since)){it.status='doing';it.act=now();it.newSeason=1}}}
 function links(it){const L=[],e=it.ext||{},q=enc(it.title);
   if(safeUrl(it.link)){let h='Link';try{h=new URL(it.link).hostname.replace(/^www\./,'')}catch{}L.push([h,it.link])}
   if(it.type==='film')L.push(['Letterboxd',e.lbx?`https://letterboxd.com/film/${enc(e.lbx)}/`:e.tmdb?`https://letterboxd.com/tmdb/${enc(e.tmdb)}/`:`https://letterboxd.com/search/films/${q}/`]);
@@ -684,6 +697,7 @@ function progress(it){if(it.type==='tv'&&it.eps&&it.eps.length){const i=epInfo(i
 function subline(it){
   if(it.type==='comic'&&it.status==='pull'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} arrives ${fmtD(deliveryDay(nx.date))}`;return 'Up to date'}
   if(it.type==='comic'&&it.status==='doing'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} out ${fmtD(nx.date)}`;if(i)return 'Up to date'}
+  if(it.type==='tv'&&waitingSeason(it)&&relOf(it)&&isFuture(relOf(it)))return it.relNote+' out '+fmtD(relOf(it))+usTag(it);
   if(it.type==='tv'&&it.eps&&it.eps.length&&it.status==='doing'){const i=epInfo(it);return i.next?'Next: '+epCode(i.next):i.aired<i.total?'Up to date':'All watched'}
   if((it.type==='book'||it.type==='comic')&&it.status==='doing'&&it.page)return 'p. '+it.page+(it.pages?' of '+it.pages:'');
   const live=it.status!=='done'&&it.status!=='dropped';
@@ -698,12 +712,15 @@ function subline(it){
     return [isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?'Closes '+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||''}
   if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
   if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
-  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it)));
+  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it))+usTag(it));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
   if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir,fmtRun(+it.runtime||0)].filter(Boolean).join(' · ');
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
-const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.relNote==='Premiere')?it.relAuto:'');
+const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.status==='next'||it.relNote==='Premiere'||(it.status==='done'&&/^S\d/.test(it.relNote||'')))?it.relAuto:'');
+const usTag=it=>it.type==='tv'&&!it.rel&&it.relUS?' (US date)':'';
+/* TV between seasons: caught up (or finished) with a dated next season */
+const waitingSeason=it=>it.type==='tv'&&!it.rel&&/^S\d/.test(it.relNote||'')&&!(it.eps||[]).some(e=>e[4]&&e[4]<=today()&&!(it.seen||{})[e[0]]);
 function setStatus(it,s){if(it.status!==s&&s==='hold')it.holdAt=now();if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
@@ -756,7 +773,7 @@ function sortBy(a,mode){const cmp={
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
 function sortSel(key,type){const cur=view.sort[key]||(TYPES[key]?'smart':'custom');return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
 /* Automatic order, per type and status (Setup's sort menu can still pick another) */
-const SMART_CUSTOM={book:['want'],comic:['want'],game:['want']};
+const SMART_CUSTOM={book:['want'],comic:['want'],game:['next'],tv:['next'],film:['next']};
 const smartCustom=(type,st)=>(SMART_CUSTOM[type]||[]).includes(st);
 const upd=i=>i.act||i.u||0,holdAt=i=>i.holdAt||i.u||0;
 const seenOn=i=>i.doneDate||(isDay(i.visit)?i.visit:'')||'';
@@ -777,6 +794,7 @@ function smartCmp(type,st){
     return (x,y)=>((isDay(x.visit)?x.visit:runKey(x))).localeCompare(isDay(y.visit)?y.visit:runKey(y))}
   /* weekly pull: next issue soonest first; then series with nothing announced, latest issue first */
   if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);if(a&&b)return a.date.localeCompare(b.date);if(a||b)return a?-1:1;return lastIssueOut(y).localeCompare(lastIssueOut(x))};
+  if(type==='game'&&st==='want'){const gk=i=>dkey(i.first)||dkey(i.rel)||(yearOf(i)?yearOf(i)+'-99-99':'~');return (x,y)=>gk(x).localeCompare(gk(y))}
   if((type==='tv'||type==='film')&&st==='want'){const cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
     /* last 12 months first (oldest to newest), then everything older (oldest first), undated last */
     const band=i=>{const k=wantKey(i);return !k?2:k.slice(0,4)+k.slice(4).replace(/99/g,'01')>=cut?0:1};
@@ -813,7 +831,7 @@ function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00
     else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:'')+(i.venue?' · '+i.venue:''),i.visit]);
     else if(i.type==='tv'){
       if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
-      if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+'UK release '+fmtD(relOf(i)),relOf(i)])}
+      if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+(usTag(i)?'Out '+fmtD(relOf(i))+usTag(i):'UK release '+fmtD(relOf(i))),relOf(i)])}
     else if(i.type==='comic'&&i.status==='pull'){const nx=nextIssueOut(i);const arr=nx&&deliveryDay(nx.date);if(nx&&soon(arr))out.push([i,`#${nx.num} arrives ${fmtD(arr)}`,arr])}}
   return out.sort((a,b)=>a[2].localeCompare(b[2]))}
 /* a small summary for the home screen widget, saved next to your data in the gist */
@@ -853,7 +871,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
   const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'smart');const ro=view.reorder==='tab:'+type+':'+(sel||'');
-  const releasing=(type==='film'||type==='tv'||type==='game')?all.filter(i=>(i.status==='want'||i.status==='hold')&&relOf(i)&&isFuture(relOf(i))):[];const relSet=new Set(releasing.map(i=>i.id));
+  const releasing=(type==='film'||type==='tv'||type==='game')?all.filter(i=>relOf(i)&&isFuture(relOf(i))&&(i.status==='want'||i.status==='hold'||i.status==='next'||((i.status==='done'||i.status==='doing')&&waitingSeason(i)))):[];const relSet=new Set(releasing.map(i=>i.id));
   const groupsOf=(s,a)=>{if(type==='book'&&s==='want'&&(mode==='custom'||mode==='smart')&&a.some(i=>i.plan)){const ms=[...new Set(a.map(i=>i.plan).filter(Boolean))].sort();return [...ms.map(m=>[fmtMonth(m),a.filter(i=>i.plan===m)]),['Later',a.filter(i=>!i.plan)]].filter(g=>g[1].length)}
     if(mode==='director'){const ds=[...new Set(a.map(i=>i.dir||''))].sort((x,y)=>(!x)-(!y)||x.localeCompare(y));return ds.map(d=>[d||'Director not known',a.filter(i=>(i.dir||'')===d)])}
     return [[null,a]]};
@@ -952,43 +970,23 @@ function vAdmin(){if(view.tcat&&!S.tcats[view.tcat])view.tcat=null;const cats=ca
   ${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows.</p>`:''}${body}
   ${done.length?`<section style="margin-top:26px"><h3>Done <small>${done.length} · <button class="qa" data-act="tclear">Clear done</button></small></h3><div class="list">${done.slice(0,30).map(t=>taskRow(t,true)).join('')}</div></section>`:''}`}
 
+view.sopen=view.sopen||{};
+function sp(key,title,st,body,def){const open=key in view.sopen?view.sopen[key]:!!(def||(st&&st[0]==='bad'));
+  return `<details class="panel sp" data-sopen="${key}" ${open?'open':''}><summary><h3>${esc(title)}</h3>${st?`<span class="st ${st[0]}">${st[1]}</span>`:''}</summary><div class="spb">${body}</div></details>`}
 function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB'):'never';const fd=feeds&&feeds.updated?new Date(feeds.updated).toLocaleString('en-GB'):'';
-  return `<div class="head"><h1>Setup</h1></div><div class="cols">
-  <section class="panel"><h3>Sync between devices</h3><p class="muted small">Your data is always saved on this device first, so the app works offline. With a GitHub token it also syncs to a private gist, and changes made offline are pushed when you reconnect.</p>
+  const ok=t=>['ok',t],off=t=>['off',t],bad=t=>['bad',t];
+  const fs=!feeds?off('Not yet'):(feeds.goodreads&&feeds.goodreads.ok===false)||(feeds.letterboxd&&feeds.letterboxd.ok===false)?bad('Problem'):ok('Working');
+  const cs=!cfg.cv?off('Not set up'):rels&&rels.error&&rels.error!=='METRON_TOKEN not set'?bad('Problem'):ok(rels&&rels.ok?'Comic Vine + Metron':'Comic Vine');
+  const ts=!lst||lst.error==='DATATHISTLE_TOKEN not set'?off('Not set up'):lst.ok?ok('Data Thistle'):bad('Problem');
+  return `<div class="head"><h1>Setup</h1></div>
+  <p class="muted small" style="margin:-8px 0 14px">Tap a section to open it. Green means it's working; anything marked <span class="st bad" style="display:inline">Problem</span> needs a look.</p>
+  <h2 class="sgh">Sync and your accounts</h2><div class="cols">
+${sp('sync','Sync between devices',!cfg.gist?off('Off'):syncErr?bad('Problem'):ok('On'),`<p class="muted small">Your data is always saved on this device first, so the app works offline. With a GitHub token it also syncs to a private gist, and changes made offline are pushed when you reconnect.</p>
   ${cfg.gist?`<p>Syncing with file <b>${esc(cfg.gist.slice(0,6))}</b>. Last sync: <b>${esc(last)}</b>${syncErr?`<br><span class="over">${esc(syncErr)}</span>`:''}</p>
   ${syncErr&&/token/.test(syncErr)?`<form id="newtoken" class="form" style="margin-bottom:8px"><input type="password" name="t" placeholder="Paste your current GitHub token" aria-label="New GitHub token" autocomplete="off" required><button class="btn pri">Use this token</button></form>`:''}
   <div class="form"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="synccheck">Check sync</button><button class="btn danger" data-act="syncoff">Stop syncing on this device</button></div><p class="small ${view.syncMsg?'':'muted'}" id="syncmsg">${esc(view.syncMsg||"Every device should show the same file code. If they don't, tap Check sync on each one.")}</p>`
-  :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}</section>
-  <section class="panel"><h3>Comics</h3><p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
-  <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
-  <p class="small">Upcoming issues: ${rels&&rels.ok?`${(rels.list||[]).length} issues in the next ten weeks, from Metron`:rels&&rels.error&&rels.error!=='METRON_TOKEN not set'?`<span class="over">Metron: ${esc(rels.error)}</span>`:locg&&(locg.releases||[]).length?`${locg.releases.length} issues from League of Comic Geeks`:'<span class="muted">add a free Metron token to get release dates (see the README)</span>'}</p>
-  <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p></section>
-  <section class="panel"><h3>Books</h3><p class="muted small">Searches <a href="https://hardcover.app" target="_blank" rel="noopener">Hardcover</a> first for cleaner details, covers and series, then Open Library and Google Books. Needs your worker (its address goes in Games below) with a <code>HARDCOVER_TOKEN</code> secret.</p>
-  <form id="hcform" class="form"><label class="f" style="flex-direction:row;align-items:center;gap:8px;min-height:auto"><input type="checkbox" name="hc" ${cfg.hc?'checked':''} style="width:20px;height:20px"> Use Hardcover</label><button class="btn">Save</button>${cfg.hc?'<button class="btn" type="button" data-act="hctest">Test</button>':''}</form><p class="small muted" id="hcmsg"></p></section>
-  <section class="panel"><h3>Games</h3><p class="muted small">Box art, release dates and platforms. Best: your own IGDB worker (paste its address below). Otherwise a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
-  <form id="gamekeys" style="display:grid;gap:8px"><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="igdb" placeholder="IGDB worker address, e.g. https://lifelog-games.you.workers.dev" aria-label="IGDB worker address" value="${esc(cfg.igdb||'')}" autocomplete="off"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.igdb||cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p></section>
-  <section class="panel"><h3>Home screen widget</h3><p class="muted small">Shows what's coming up, what you're in the middle of, tasks and friends to see. It uses the free <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> app, and reads a small summary that Life Log saves each time it syncs. Widgets you add on your iPhone can also go on your Mac desktop.</p>
-  ${cfg.gist?`<div class="form"><button class="btn pri" type="button" data-act="wcopy">Copy widget script</button></div><p class="small muted" id="wmsg"></p>
-  <details><summary style="cursor:pointer;font-weight:600">How to add it</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
-    <li>Install <b>Scriptable</b> from the App Store and tap <b>Copy widget script</b> above, on your iPhone.</li>
-    <li>In Scriptable tap <b>+</b>, paste, and tap the title at the top to rename it <b>Life Log</b>. Tap Done.</li>
-    <li>Long-press your Home Screen → <b>Edit → Add Widget</b> → <b>Scriptable</b>. Pick a size (large shows the most) and add it.</li>
-    <li>Long-press the new widget → <b>Edit Widget</b> → Script: <b>Life Log</b>. Leave "When Interacting" on <b>Open URL</b>, which opens the widget's link to Life Log.</li>
-    <li>Optional: set <b>Parameter</b> to <code>coming</code>, <code>carry</code>, <code>tasks</code> or <code>friends</code> to show just that. Handy for a second, smaller widget.</li>
-    <li>Mac: right-click the desktop → <b>Edit Widgets</b>, and choose the Scriptable widget under your iPhone. Your iPhone needs to be nearby, signed in to the same Apple Account.</li></ol>
-    <p class="small muted">It refreshes about every half hour. It knows about changes once a device with Life Log open has synced. The summary sits in your private gist, so anyone with its link can read it, just like your main data file.</p></details>`:`<p class="small">Turn on sync first: the widget reads from your sync file.</p>`}</section>
-  <section class="panel"><h3>Theatre and exhibitions</h3><p class="muted small">Listings from <a href="https://api.datathistle.com/" target="_blank" rel="noopener">Data Thistle</a>, refreshed once a day. They're used when you search to add a show or exhibition, to fill in pictures, venues, run dates and booking links on things you already track (only where those are blank), and to show what else is on when you pick one of your venues.</p>
-  <p class="small">${lst?(lst.ok?`${(lst.events||[]).filter(e=>e.k==='theatre').length} shows and ${(lst.events||[]).filter(e=>e.k!=='theatre').length} exhibitions in ${esc((lst.towns||[]).join(', '))}, updated ${esc(ago(String(lst.fetched||'').slice(0,10)))}`:`<span class="over">${esc(lst.error==='DATATHISTLE_TOKEN not set'?'Not set up yet':lst.error||'Not set up yet')}</span>`):'Not set up yet'}</p>
-  <details><summary style="cursor:pointer;font-weight:600">How to set it up</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
-    <li>Sign in at <a href="https://api.datathistle.com/account" target="_blank" rel="noopener">api.datathistle.com/account</a> and copy your access token.</li>
-    <li>In your GitHub repo: <b>Settings → Secrets and variables → Actions → Secrets → New repository secret</b>. Name it <code>DATATHISTLE_TOKEN</code> and paste the token.</li>
-    <li>Optional: under the <b>Variables</b> tab, add <code>DATATHISTLE_TOWN</code> if you want somewhere other than London (several towns: separate with commas).</li>
-    <li>Run the workflow (Actions → Build and deploy Life Log → Run workflow). In the log, the <b>Pull theatre and exhibition listings</b> step says how many it found.</li></ol>
-    <p class="small muted">Matched something wrongly? Open it and use "Wrong match? Find the right one" or "Remove link".</p></details></section>
-  <section class="panel"><h3>Film and TV dates</h3><p class="muted small">Re-checks every linked film and show: original release (and where), and UK release. Takes a minute or two with a long list; you can keep using the app.</p><div class="form"><button class="btn" type="button" data-act="datesall">Refresh all dates</button></div><p class="small muted" id="datesmsg"></p></section>
-  <section class="panel"><h3>Film posters</h3><p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
-  <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form></section>
-  <section class="panel"><h3>Goodreads and Letterboxd</h3>${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
+  :`<form id="connect" class="form"><input type="password" name="t" placeholder="GitHub token (gists read and write)" aria-label="GitHub token" autocomplete="off" required><button class="btn pri">Connect</button></form><p class="small muted" id="cmsg">Use the same token on your phone and laptop and they'll find the same data.</p>`}`,!cfg.gist||!!syncErr)}
+${sp('feeds','Goodreads and Letterboxd',fs,`${feeds?`<p class="small">Last pulled ${esc(fd)}.<br>Goodreads: ${feeds.goodreads&&feeds.goodreads.ok?`${(feeds.goodreads.reading||[]).length} currently reading, ${(feeds.goodreads.reading||[]).filter(b=>b.page!=null||b.pct!=null).length} with page progress`+(feeds.goodreads.progressNote?`<br><span class="muted">${esc(feeds.goodreads.progressNote)}</span>`:''):'<span class="over">'+esc((feeds.goodreads||{}).error||'not set up')+'</span>'}<br>Letterboxd: ${feeds.letterboxd&&feeds.letterboxd.ok?`${(feeds.letterboxd.diary||[]).length} recent diary entries`:'<span class="over">'+esc((feeds.letterboxd||{}).error||'not set up')+'</span>'}</p>`:'<p class="small muted">No feed data yet. Set your usernames in the repo settings (see the README) and the feeds refresh every 3 hours.</p>'}
   <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">How Goodreads and Letterboxd fit in</summary><div class="small" style="display:grid;gap:8px;padding-top:8px">
     <p style="margin:0">Life Log can <b>read</b> from both but can't change anything on them, because neither site lets other apps write to your account. So treat them as the place you <b>log</b>, and Life Log as the place you <b>plan</b>.</p>
     <p style="margin:0"><b>Books.</b> Keep shelving and updating progress on Goodreads as usual. About every 3 hours Life Log picks up: books newly on Currently reading (moved from To read to Reading), books newly on Read (marked as read), the cover of your edition, and your page number when Goodreads shows it publicly. If you set a book to On hold or Dropped here, Goodreads won't undo it.</p>
@@ -998,13 +996,44 @@ function vSetup(){const last=cfg.last?new Date(cfg.last).toLocaleString('en-GB')
   <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">How to allow Refresh now</summary><div class="small" style="display:grid;gap:6px;padding-top:8px">
     <p style="margin:0">The <b>Refresh now</b> buttons in Films and Books ask GitHub to pull your feeds straight away instead of waiting up to 3 hours. Your sync token needs one extra permission for this:</p>
     <p style="margin:0">On GitHub: your picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → click your Life Log token → <b>Edit</b>. Under <b>Repository access</b> choose <b>Only select repositories</b> and pick your Life Log repo. Under <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>. Keep <b>Gists</b> as it is, then save. The token itself doesn't change, so nothing needs re-entering.</p></div></details>
-  <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p></section>
-  <section class="panel"><h3>Install it</h3><div class="small" style="display:grid;gap:6px"><p style="margin:0"><b>iPhone:</b> in Safari, tap Share → Add to Home Screen.</p><p style="margin:0"><b>Mac:</b> in Safari (macOS Sonoma or later), choose File → Add to Dock. It gets its own window and icon, and works offline. In Chrome, use the install icon in the address bar.</p><p style="margin:0">Each installed copy needs your GitHub token once, in the sync box above.</p></div></section>
-  <section class="panel"><h3>Import your Notes list</h3><p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
-  <form id="impnote" style="display:grid;gap:8px"><textarea name="x" placeholder="Paste your note here" aria-label="Your note" style="min-height:160px"></textarea><div><button class="btn pri">Review import</button></div></form></section>
-  <section class="panel"><h3>Backup</h3><p class="muted small">${items().length} items, ${Object.keys(S.friends).length} friends, ${Object.keys(S.tasks).length} tasks.</p><div class="form"><button class="btn" data-act="export">Download backup</button><label class="btn" style="text-align:center">Restore from file<input type="file" accept="application/json" id="restore" hidden></label></div></section>
+  <p class="small muted">Page progress, finished books and logged films are applied automatically when they match something on your shelves.</p>`,false)}
+  </div><h2 class="sgh">Looking things up</h2><div class="cols">
+${sp('books','Books',cfg.hc?ok('Hardcover'):off('Open Library'),`<p class="muted small">Searches <a href="https://hardcover.app" target="_blank" rel="noopener">Hardcover</a> first for cleaner details, covers and series, then Open Library and Google Books. Needs your worker (its address goes in Games below) with a <code>HARDCOVER_TOKEN</code> secret.</p>
+  <form id="hcform" class="form"><label class="f" style="flex-direction:row;align-items:center;gap:8px;min-height:auto"><input type="checkbox" name="hc" ${cfg.hc?'checked':''} style="width:20px;height:20px"> Use Hardcover</label><button class="btn">Save</button>${cfg.hc?'<button class="btn" type="button" data-act="hctest">Test</button>':''}</form><p class="small muted" id="hcmsg"></p>`,false)}
+${sp('films','Films and TV',cfg.tmdb?ok('TMDB'):off('Wikipedia only'),`<p class="muted small">Optional. Without a key, films are looked up on Wikipedia. A free TMDB key gives better film search and posters.</p>
+  <form id="tmdb" class="form"><input type="password" name="k" placeholder="TMDB API key or read token" aria-label="TMDB key" value="${esc(cfg.tmdb||'')}" autocomplete="off"><button class="btn">Save</button></form>
+  <div style="margin-top:10px"><b class="small">Dates</b><p class="muted small">Re-checks every linked film and show: original release (and where), and UK release. Takes a minute or two with a long list; you can keep using the app.</p><div class="form"><button class="btn" type="button" data-act="datesall">Refresh all dates</button></div><p class="small muted" id="datesmsg"></p></div>`,false)}
+${sp('games','Games',igdbBase()?ok('IGDB'):cfg.gb||cfg.rawg?ok(cfg.gb?'Giant Bomb':'RAWG'):off('Wikipedia only'),`<p class="muted small">Box art, release dates and platforms. Best: your own IGDB worker (paste its address below). Otherwise a free key from <a href="https://www.giantbomb.com/api/" target="_blank" rel="noopener">Giant Bomb</a> (recommended) or <a href="https://rawg.io/apidocs" target="_blank" rel="noopener">RAWG</a>. If both are set, Giant Bomb is tried first and RAWG is used when it doesn't answer. Without either, games come from Wikipedia. Keys are stored on this device only.</p>
+  <form id="gamekeys" style="display:grid;gap:8px"><input type="text" inputmode="url" autocapitalize="off" spellcheck="false" name="igdb" placeholder="IGDB worker address, e.g. https://lifelog-games.you.workers.dev" aria-label="IGDB worker address" value="${esc(cfg.igdb||'')}" autocomplete="off"><input type="password" name="gb" placeholder="Giant Bomb API key" aria-label="Giant Bomb API key" value="${esc(cfg.gb||'')}" autocomplete="off"><input type="password" name="rawg" placeholder="RAWG API key" aria-label="RAWG API key" value="${esc(cfg.rawg||'')}" autocomplete="off"><div class="form"><button class="btn">Save</button>${cfg.igdb||cfg.gb||cfg.rawg?'<button class="btn" type="button" data-act="gametest">Test</button>':''}</div></form><p class="small muted" id="gamemsg"></p>`,false)}
+${sp('comics','Comics',cs,`<p class="muted small">A free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">Comic Vine API key</a> gives proper series, covers and every issue, so you can tick issues off like TV episodes. Like the film key, it's stored on this device only, so add it on each device.</p>
+  <form id="cvkey" class="form"><input type="password" name="k" placeholder="Comic Vine API key" aria-label="Comic Vine API key" value="${esc(cfg.cv||'')}" autocomplete="off"><button class="btn">Save</button>${cfg.cv?'<button class="btn" type="button" data-act="cvtest">Test</button>':''}</form><p class="small muted" id="cvmsg"></p>
+  <p class="small">Upcoming issues: ${rels&&rels.ok?`${(rels.list||[]).length} issues in the next ten weeks, from Metron`:rels&&rels.error&&rels.error!=='METRON_TOKEN not set'?`<span class="over">Metron: ${esc(rels.error)}</span>`:locg&&(locg.releases||[]).length?`${locg.releases.length} issues from League of Comic Geeks`:'<span class="muted">add a free Metron token to get release dates (see the README)</span>'}</p>
+  <p class="small">League of Comic Geeks: ${locg?(locg.ok?`${(locg.pulls||[]).length} pulls in the next few weeks, ${(locg.series||[]).length} series in your collection${locg.error?` <span class="over">(${esc(locg.error)})</span>`:''}`:`<span class="over">${esc(locg.error||'not set up')}</span>`):'<span class="muted">not set up yet. Add a LOCG_USER variable to the repo (see the README).</span>'}</p>`,false)}
+${sp('theatre','Theatre and exhibitions',ts,`<p class="muted small">Listings from <a href="https://api.datathistle.com/" target="_blank" rel="noopener">Data Thistle</a>, refreshed once a day. They're used when you search to add a show or exhibition, to fill in pictures, venues, run dates and booking links on things you already track (only where those are blank), and to show what else is on when you pick one of your venues.</p>
+  <p class="small">${lst?(lst.ok?`${(lst.events||[]).filter(e=>e.k==='theatre').length} shows and ${(lst.events||[]).filter(e=>e.k!=='theatre').length} exhibitions in ${esc((lst.towns||[]).join(', '))}, updated ${esc(ago(String(lst.fetched||'').slice(0,10)))}`:`<span class="over">${esc(lst.error==='DATATHISTLE_TOKEN not set'?'Not set up yet':lst.error||'Not set up yet')}</span>`):'Not set up yet'}</p>
+  <details><summary style="cursor:pointer;font-weight:600">How to set it up</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
+    <li>Sign in at <a href="https://api.datathistle.com/account" target="_blank" rel="noopener">api.datathistle.com/account</a> and copy your access token.</li>
+    <li>In your GitHub repo: <b>Settings → Secrets and variables → Actions → Secrets → New repository secret</b>. Name it <code>DATATHISTLE_TOKEN</code> and paste the token.</li>
+    <li>Optional: under the <b>Variables</b> tab, add <code>DATATHISTLE_TOWN</code> if you want somewhere other than London (several towns: separate with commas).</li>
+    <li>Run the workflow (Actions → Build and deploy Life Log → Run workflow). In the log, the <b>Pull theatre and exhibition listings</b> step says how many it found.</li></ol>
+    <p class="small muted">Matched something wrongly? Open it and use "Wrong match? Find the right one" or "Remove link".</p></details>`,false)}
+  </div><h2 class="sgh">On your devices</h2><div class="cols">
+${sp('install','Install it',null,`<div class="small" style="display:grid;gap:6px"><p style="margin:0"><b>iPhone:</b> in Safari, tap Share → Add to Home Screen.</p><p style="margin:0"><b>Mac:</b> in Safari (macOS Sonoma or later), choose File → Add to Dock. It gets its own window and icon, and works offline. In Chrome, use the install icon in the address bar.</p><p style="margin:0">Each installed copy needs your GitHub token once, in the sync box above.</p></div>`,false)}
+${sp('widget','Home screen widget',cfg.gist?ok('Ready to add'):off('Needs sync'),`<p class="muted small">Shows what's coming up, what you're in the middle of, tasks and friends to see. It uses the free <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a> app, and reads a small summary that Life Log saves each time it syncs. Widgets you add on your iPhone can also go on your Mac desktop.</p>
+  ${cfg.gist?`<div class="form"><button class="btn pri" type="button" data-act="wcopy">Copy widget script</button></div><p class="small muted" id="wmsg"></p>
+  <details><summary style="cursor:pointer;font-weight:600">How to add it</summary><ol class="small" style="padding-left:18px;display:grid;gap:6px">
+    <li>Install <b>Scriptable</b> from the App Store and tap <b>Copy widget script</b> above, on your iPhone.</li>
+    <li>In Scriptable tap <b>+</b>, paste, and tap the title at the top to rename it <b>Life Log</b>. Tap Done.</li>
+    <li>Long-press your Home Screen → <b>Edit → Add Widget</b> → <b>Scriptable</b>. Pick a size (large shows the most) and add it.</li>
+    <li>Long-press the new widget → <b>Edit Widget</b> → Script: <b>Life Log</b>. Leave "When Interacting" on <b>Open URL</b>, which opens the widget's link to Life Log.</li>
+    <li>Optional: set <b>Parameter</b> to <code>coming</code>, <code>carry</code>, <code>tasks</code> or <code>friends</code> to show just that. Handy for a second, smaller widget.</li>
+    <li>Mac: right-click the desktop → <b>Edit Widgets</b>, and choose the Scriptable widget under your iPhone. Your iPhone needs to be nearby, signed in to the same Apple Account.</li></ol>
+    <p class="small muted">It refreshes about every half hour. It knows about changes once a device with Life Log open has synced. The summary sits in your private gist, so anyone with its link can read it, just like your main data file.</p></details>`:`<p class="small">Turn on sync first: the widget reads from your sync file.</p>`}`,false)}
+  </div><h2 class="sgh">Your data</h2><div class="cols">
+${sp('backup','Backup',null,`<p class="muted small">${items().length} items, ${Object.keys(S.friends).length} friends, ${Object.keys(S.tasks).length} tasks.</p><div class="form"><button class="btn" data-act="export">Download backup</button><label class="btn" style="text-align:center">Restore from file<input type="file" accept="application/json" id="restore" hidden></label></div>`,false)}
+${sp('import','Import your Notes list',null,`<p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
+  <form id="impnote" style="display:grid;gap:8px"><textarea name="x" placeholder="Paste your note here" aria-label="Your note" style="min-height:160px"></textarea><div><button class="btn pri">Review import</button></div></form>`,false)}
   </div>`}
-
 function renderAll(){const r=(location.hash.slice(1)||'home');renderNav(r);const m=$('#main');
   const prevQ=document.activeElement&&document.activeElement.id==='q';
   m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='setup'?vSetup():r==='import'?vImport():vHome();
@@ -1108,7 +1137,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   ${it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length?`<p><button class="btn sm" data-act="allseen" data-id="${esc(it.id)}">Mark whole show watched</button></p>`:''}
   ${extra}
   ${['theatre','film','exhibition'].includes(it.type)?ticketBlock(it):''}
-  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">${{film:'Watched on',tv:'Finished on',theatre:'Seen on',exhibition:'Visited on'}[it.type]||'Finished on'}<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
+  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">${{film:'Watched on',book:'Read on',tv:'Finished on',theatre:'Seen on',exhibition:'Visited on'}[it.type]||'Finished on'}<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
   <div class="blk"><h3>Lists</h3>${lists.length?`<div class="chips">${lists.map(l=>`<button class="chip" data-act="tl" data-id="${esc(it.id)}" data-l="${esc(l.id)}" aria-pressed="${(it.lists||[]).includes(l.id)}">${esc(l.name)}</button>`).join('')}</div>`:'<p class="muted small">No lists yet. Make one on the <a href="#lists">Lists</a> page.</p>'}</div>
   <div class="blk" style="display:grid;gap:10px"><label class="f">Notes<textarea data-set="notes" placeholder="Who recommended it, where to watch, thoughts…">${esc(it.notes||'')}</textarea></label>
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
@@ -1406,10 +1435,10 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
 document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
-  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;put('items',it);return}
+  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;if(t.dataset.pick==='doneDate')it.doneSrc='you';put('items',it);return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
-    it[t.dataset.set]=v;if(t.dataset.set==='first')delete it.firstWhere;if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
+    it[t.dataset.set]=v;if(t.dataset.set==='first')delete it.firstWhere;if(t.dataset.set==='doneDate')it.doneSrc='you';if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
   if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
   if(t.dataset.gadd&&t.value){const f=S.friends[t.value],g=S.groups[t.dataset.gadd];if(f&&g){f.groups=[...new Set([...(f.groups||[]),g.id])];mergeDates(f,g.log||[g.last]);put('friends',f);toast(`Added ${f.name} to ${g.name}`)}return}
   if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
@@ -1479,9 +1508,10 @@ function migrate(){let ch=false;
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
 migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);
 /* refresh episode lists for shows in progress, at most every 2 days */
-setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
+setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='dropped'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>(i.status==='done'?7:2)*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.sopen)view.sopen[d.dataset.sopen]=d.open},true);
 window.__shelf={checkUpdate,get build(){return BUILD},get S(){return S},get feeds(){return feeds},merge,normalize,sig,applyFeeds,sync,sortItems,smartCmp,relKey,runKey,get seq(){return [seq,syncedSeq,syncing,syncErr]}};
 }
 </script>
