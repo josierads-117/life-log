@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 API = 'https://api.datathistle.com/v1'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'data', 'listings.json')
 DAYS_AHEAD = 180
+DAYS_BACK = 240         # look back so long runs keep their real opening night, not today's date
 MAX_PAGES = 60          # per tag and town: 60 x 20 = 1,200 events
 MAX_PLACE_LOOKUPS = 200
 FIELDS = ['event_id', 'name', 'schedules', 'website', 'tags', 'links', 'images']
@@ -135,7 +136,18 @@ def compact(ev, kind):
             if book:
                 break
         pid, pname, town = place_of(s)
-        scheds.append({'p': pid, 'v': pname, 't': town, 's': dates[0] if dates else '', 'e': dates[-1] if dates else '',
+        durs = []
+        for p in perfs:
+            try:
+                d = float(p.get('duration') or 0)
+            except (TypeError, ValueError):
+                d = 0
+            if d > 600:
+                d /= 60          # seconds, not minutes
+            if 20 <= d <= 400:
+                durs.append(round(d))
+        rt = Counter(durs).most_common(1)[0][0] if durs else 0
+        scheds.append({'r': rt, 'p': pid, 'v': pname, 't': town, 's': dates[0] if dates else '', 'e': dates[-1] if dates else '',
                        'b': book or link_of(s.get('links'), 'booking'), 'n': len(perfs)})
     return {'i': ev.get('event_id') or ev.get('id') or '', 'n': (ev.get('name') or '').strip(), 'k': kind,
             'img': best_image(ev.get('images')), 'w': ev.get('website') or link_of(ev.get('links'), 'website') or '',
@@ -244,7 +256,7 @@ def main():
     tags = {k: split(os.environ.get(f'DATATHISTLE_TAGS_{k.upper()}')) or v for k, v in DEFAULT_TAGS.items()}
     prev = previous()
     now = datetime.now(timezone.utc)
-    cfgsig = json.dumps([towns, tags], sort_keys=True)
+    cfgsig = json.dumps([towns, tags, DAYS_BACK, 2], sort_keys=True)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
     def write(d):
@@ -266,13 +278,18 @@ def main():
 
     api = DT(token)
     log = {'tags': []}
-    start, end = now, now + timedelta(days=DAYS_AHEAD)
+    start, end = now - timedelta(days=DAYS_BACK), now + timedelta(days=DAYS_AHEAD)
     try:
         events = {}
         for kind in ('theatre', 'exhibition'):
             for k, v in fetch_kind(api, kind, tags[kind], towns, start, end, log).items():
                 events.setdefault(k, v)
-        events = list(events.values())
+        # drop runs that finished more than a week ago (they were only fetched to get true opening dates)
+        cutoff = (now - timedelta(days=7)).strftime('%Y-%m-%d')
+        def current(e):
+            ends = [s['e'] or s['s'] for s in e['sc'] if s['e'] or s['s']]
+            return not ends or max(ends) >= cutoff
+        events = [e for e in events.values() if current(e)]
         places = dict(prev.get('places') or {})
         fill_places(api, events, places, log)
         events.sort(key=lambda e: e['n'].lower())
