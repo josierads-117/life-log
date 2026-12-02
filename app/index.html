@@ -555,6 +555,28 @@ async function backfillRuntimes(){if(!navigator.onLine)return;const t=now(),todo
     for(const i of part){const m=wdMinutes((((j.entities||{})[i.ext.wd]||{}).claims)||{});if(m)i.runtime=m}}catch{return}}
   for(const i of todo.filter(i=>!i.runtime&&i.ext.tmdb&&cfg.tmdb)){try{const m=await tmdbRuntime(i);if(m)i.runtime=m}catch{}await new Promise(r=>setTimeout(r,250))}
   for(const i of todo){i.rtTry=t;i.u=now();S.items[i.id]=i}persist();renderAll()}
+const fullDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
+const regionName=code=>{if(!code)return '';try{return new Intl.DisplayNames(['en-GB'],{type:'region'}).of(String(code).toUpperCase())||code}catch{return code}};
+/* earliest dated release on Wikidata, with the country (or festival's country) it was qualified with */
+function wdFirst(c){const all=(c.P577||[]).map(x=>({d:wdTime(x.mainsnak&&x.mainsnak.datavalue&&x.mainsnak.datavalue.value),
+    q:((x.qualifiers||{}).P291||[]).map(q=>q.datavalue&&q.datavalue.value.id).filter(Boolean)[0]||''})).filter(x=>x.d);
+  if(!all.length)return null;const pad=d=>(d+'-00-00').slice(0,10);all.sort((a,b)=>pad(a.d).localeCompare(pad(b.d)));
+  let best=all[0];if(!fullDay(best.d)){const f=all.filter(x=>fullDay(x.d)&&x.d.startsWith(best.d));if(f.length)best={d:f[0].d,q:f[0].q||best.q}}
+  return best}
+async function setFirstFromWd(items_,ents){const need=[];for(const [i,c] of items_){const b=wdFirst(c);if(!b)continue;if(fullDay(b.d)||!fullDay(i.first))i.first=b.d;i._fq=b.q;if(b.q)need.push(b.q)}
+  let L={};if(need.length){try{L=await wdLabels([...new Set(need)].slice(0,50))}catch{}}
+  for(const [i] of items_){if(i._fq&&L[i._fq])i.firstWhere=L[i._fq];delete i._fq}}
+function tvWhere(j){const n=j.network,w=j.webChannel;const c=(n&&n.country&&n.country.code)||(w&&w.country&&w.country.code);if(c)return regionName(c)+(n?'':' ('+w.name+')');return w&&w.name?w.name+', worldwide':''}
+async function backfillDates(){if(!navigator.onLine)return;const t=now();
+  const todo=items().filter(i=>(i.type==='film'||i.type==='tv')&&(!fullDay(i.first)||!i.firstWhere)&&(!i.fdTry2||t-i.fdTry2>30*864e5)&&i.ext&&(i.ext.wd||i.ext.tmdb||i.ext.tvmaze));if(!todo.length)return;
+  const wd=todo.filter(i=>i.ext.wd);
+  for(let n=0;n<wd.length;n+=50){const part=wd.slice(n,n+50);try{const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${part.map(i=>enc(i.ext.wd)).join('|')}&props=claims&format=json&origin=*`);
+    await setFirstFromWd(part.map(i=>[i,(((j.entities||{})[i.ext.wd]||{}).claims)||{}]))}catch{return}}
+  for(const i of todo.filter(i=>!fullDay(i.first)||!i.firstWhere)){try{
+      if(i.type==='tv'&&i.ext.tvmaze){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(j.premiered)&&!fullDay(i.first))i.first=j.premiered;if(!i.firstWhere)i.firstWhere=tvWhere(j);await new Promise(r=>setTimeout(r,600))}
+      else if(i.type==='film'&&i.ext.tmdb&&cfg.tmdb){const k=cfg.tmdb.trim(),bearer=k.length>40;const j=await getJSON(`https://api.themoviedb.org/3/movie/${enc(i.ext.tmdb)}${bearer?'':'?api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});if(fullDay(j.release_date)&&!fullDay(i.first))i.first=j.release_date;if(!i.firstWhere&&(j.origin_country||[])[0])i.firstWhere=regionName(j.origin_country[0]);await new Promise(r=>setTimeout(r,250))}}
+    catch{if(!navigator.onLine)break}}
+  for(const i of todo){i.fdTry2=t;i.u=now();S.items[i.id]=i}persist();renderAll()}
 async function enrich(it,quiet){
   try{
     if(it.type==='tv'&&it.ext&&it.ext.tvmaze)await loadEps(it);
@@ -567,7 +589,8 @@ async function enrich(it,quiet){
       const lbx=v('P6127'),tmdb=v('P4947'),gr=v('P2969'),pub=v('P577');
       it.ext={...it.ext,...(lbx?{lbx}:{}),...(tmdb?{tmdb}:{}),...(gr?{gr}:{})};
       if(pub&&pub.time&&!it.year)it.year=pub.time.slice(1,5);
-      {const all=(c.P577||[]).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(all[0]&&(!it.first||all[0].length>it.first.length||all[0]<it.first))it.first=all[0]}
+      if(it.type==='film')await setFirstFromWd([[it,c]]);
+      else{const all=(c.P577||[]).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(all[0]&&(!it.first||all[0].length>it.first.length||all[0]<it.first))it.first=all[0]}
       if(it.type==='film'){
         /* UK release only: a publication date qualified with the UK as its place */
         if(!it.rel){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])it.rel=uk[0]}
@@ -583,6 +606,8 @@ async function enrich(it,quiet){
   if(quiet)softSave(it);else{put('items',it,true);renderAll()}}
 /* one call gets the show (for its channel) and every episode */
 async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}?embed=episodes`);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(j.premiered||'')&&!/^\d{4}-\d{2}-\d{2}$/.test(it.first||''))it.first=j.premiered;
+  if(!it.firstWhere)it.firstWhere=tvWhere(j);
   const eps=((j._embedded||{}).episodes)||[];it.eps=eps.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{};
   const net=j.network,web=j.webChannel,country=(net&&net.country&&net.country.code)||(web&&web.country&&web.country.code)||'';
   /* UK dates only: UK channels, or streaming services that release worldwide on the same day */
@@ -691,6 +716,8 @@ const seenOn=i=>i.doneDate||(isDay(i.visit)?i.visit:'')||'';
 function runKey(i){const t=today(),th=i.type==='theatre',st=dkey(th?i.date:i.opens)||'',en=dkey(th?i.end:i.date)||'';
   return st&&st>t?st:en||st||'~'}
 function relKey(i){return dkey(relOf(i))||dkey(i.first)||(yearOf(i)?yearOf(i)+'-07-01':'')}
+/* first release anywhere: a full date when known, else a month or year (placed at its end so exact dates in it come first) */
+function origKey(i){const f=String(i.first||'');if(/^\d{4}-\d{2}-\d{2}$/.test(f))return f;if(/^\d{4}-\d{2}$/.test(f))return f+'-99';const y=/^\d{4}$/.test(f)?f:yearOf(i)?String(yearOf(i)):'';if(y)return y+'-99-99';return dkey(relOf(i))||''}
 function smartCmp(type,st){
   if(st==='done')return (x,y)=>seenOn(y).localeCompare(seenOn(x))||upd(y)-upd(x);
   if(st==='hold')return (x,y)=>holdAt(y)-holdAt(x);
@@ -701,8 +728,8 @@ function smartCmp(type,st){
   if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);return ((a&&a.date)||'~').localeCompare((b&&b.date)||'~')};
   if((type==='tv'||type==='film')&&st==='want'){const cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
     /* last 12 months first (oldest to newest), then everything older (oldest first), undated last */
-    const band=i=>{const k=relKey(i);return !k?2:k>=cut?0:1};
-    return (x,y)=>band(x)-band(y)||relKey(x).localeCompare(relKey(y))}
+    const band=i=>{const k=origKey(i);return !k?2:k.slice(0,4)+k.slice(4).replace(/99/g,'01')>=cut?0:1};
+    return (x,y)=>band(x)-band(y)||origKey(x).localeCompare(origKey(y))}
   if(st==='doing')return (x,y)=>upd(y)-upd(x);
   return null}
 function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}
@@ -1037,6 +1064,7 @@ function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span
 const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
+  if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
   if(it.type==='film'&&(it.status!=='done'||it.venue))f.push(`<label class="f">Cinema<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-cinema" placeholder="e.g. Prince Charles Cinema"></label><datalist id="vdl-cinema">${[...new Set(items().filter(i=>i.type==='film'&&i.venue).map(i=>i.venue))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`);
   if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
@@ -1319,10 +1347,10 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
 document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
-  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;put('items',it);return}
+  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;put('items',it);return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
-    it[t.dataset.set]=v;if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
+    it[t.dataset.set]=v;if(t.dataset.set==='first')delete it.firstWhere;if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
   if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
   if(t.dataset.gadd&&t.value){const f=S.friends[t.value],g=S.groups[t.dataset.gadd];if(f&&g){f.groups=[...new Set([...(f.groups||[]),g.id])];mergeDates(f,g.log||[g.last]);put('friends',f);toast(`Added ${f.name} to ${g.name}`)}return}
   if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
@@ -1389,7 +1417,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(backfillIgdb,8000);
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(backfillDates,6500);setTimeout(backfillIgdb,8000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='done'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>2*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
