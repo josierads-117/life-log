@@ -136,6 +136,35 @@ def gr_shelf(uid, shelf, limit=100, sort='date_added'):
     return parse_shelf_widget(widget_html(get_text(f'{GR}/review/custom_widget/{uid}?{q}')))
 
 
+# ---------- Goodreads: dates read (best effort, from your public Read shelf page) ----------
+
+def parse_gr_date(v):
+    v = re.sub(r'\s+', ' ', html.unescape(v or '')).strip()
+    for fmt, out in (('%b %d, %Y', '%Y-%m-%d'), ('%b %Y', '%Y-%m'), ('%Y', '%Y')):
+        try:
+            return datetime.strptime(v, fmt).strftime(out)
+        except ValueError:
+            pass
+    return ''
+
+
+def gr_read_dates(uid, n=100):
+    """Book id -> latest date read, from the table view of the Read shelf."""
+    q = urllib.parse.urlencode({'shelf': 'read', 'sort': 'date_read', 'order': 'd', 'per_page': n, 'view': 'table'})
+    page = get_text(f'{GR}/review/list/{uid}?{q}')
+    out = {}
+    for row in re.split(r'<tr[^>]+id="review_\d+"', page)[1:]:
+        m = BOOK_RE.search(row)
+        cell = re.search(r'class="field date_read".*?</td>', row, re.S)
+        if not m or not cell:
+            continue
+        dates = [parse_gr_date(x) for x in re.findall(r'class="date_read_value">([^<]+)<', cell.group(0))]
+        dates = sorted((d for d in dates if d), reverse=True)
+        if dates:
+            out.setdefault(m.group(1), dates[0])
+    return out
+
+
 # ---------- Goodreads: reading progress (best effort) ----------
 
 PAGE_RE = re.compile(r'(?:is )?on page (\d+) of (\d+)', re.I)
@@ -348,7 +377,17 @@ def main():
                 except Exception as e:
                     print(f'Goodreads {shelf} shelf failed:', e, file=sys.stderr)
                     gr[key] = old.get(key, [])
+            try:
+                dr = gr_read_dates(gid)
+                for b in gr.get('read') or []:
+                    if b.get('id') in dr:
+                        b['date'] = dr[b['id']]
+                gr['readDatesNote'] = f'{sum(1 for b in gr.get("read") or [] if b.get("date"))} of {len(gr.get("read") or [])} with a date read'
+            except Exception as e:
+                gr['readDatesNote'] = f'dates read failed: {e}'
+                print('Goodreads dates read failed:', e, file=sys.stderr)
             data['goodreads'] = gr
+            print('Goodreads read dates:', gr['readDatesNote'])
             print(f'Goodreads: {len(reading)} reading, {sum(1 for b in reading if "page" in b or "pct" in b)} with progress ({gr["progressNote"]}); '
                   f'{len(gr["toread"])} to-read, {len(gr["read"])} read')
         except Exception as e:
