@@ -714,12 +714,14 @@ function subline(it){
     return [isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?'Closes '+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||''}
   if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
   if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
-  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (it.type==='tv'&&it.relNote&&!it.rel?it.relNote+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it))+usTag(it));
+  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (seasonTag(it,relOf(it))?seasonTag(it,relOf(it))+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it))+usTag(it));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
   if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir,fmtRun(+it.runtime||0)].filter(Boolean).join(' · ');
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
 const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.status==='next'||it.relNote==='Premiere'||(it.status==='done'&&/^S\d/.test(it.relNote||'')))?it.relAuto:'');
+/* which season a TV release date is, from the episode list, whether the date was typed or came from TVmaze */
+function seasonTag(it,d){if(it.type!=='tv')return '';const e=(it.eps||[]).find(e=>e[4]===d&&e[2]<=1);if(e)return e[1]>1||(it.eps||[]).some(x=>x[1]<e[1])?'S'+e[1]:'Premiere';return !it.rel&&it.relNote?it.relNote:''}
 const usTag=it=>it.type==='tv'&&!it.rel&&it.relUS?' (US date)':'';
 /* TV between seasons: caught up (or finished) with a dated next season */
 const waitingSeason=it=>it.type==='tv'&&!it.rel&&/^S\d/.test(it.relNote||'')&&!(it.eps||[]).some(e=>e[4]&&e[4]<=today()&&!(it.seen||{})[e[0]]);
@@ -841,7 +843,7 @@ function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00
           const what=whole?`S${sn} · all ${g.length} episodes`:g.length>=5?`S${sn} · ${g.length} episodes (E${g[0][2]}–E${g[g.length-1][2]})`:g.length>1?`${epCode(g[0])}–E${g[g.length-1][2]} (${g.length} episodes)`:epCode(g[0])+(g[0][3]&&!/^Episode \d+$/i.test(g[0][3])?' “'+g[0][3]+'”':'');
           out.push([i,what+us,d])}
         if(fut.length)continue}
-      if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+(usTag(i)?'Out '+fmtD(relOf(i))+usTag(i):'UK release '+fmtD(relOf(i))),relOf(i)])}
+      if(soon(relOf(i)))out.push([i,(seasonTag(i,relOf(i))?seasonTag(i,relOf(i))+' · ':'')+(usTag(i)?'Out '+fmtD(relOf(i))+usTag(i):'UK release '+fmtD(relOf(i))),relOf(i)])}
     else if(i.type==='comic'&&i.status==='pull'){const nx=nextIssueOut(i);const arr=nx&&deliveryDay(nx.date);if(nx&&soon(arr))out.push([i,`#${nx.num} arrives ${fmtD(arr)}`,arr])}}
   return out.sort((a,b)=>a[2].localeCompare(b[2]))}
 /* a small summary for the home screen widget, saved next to your data in the gist */
