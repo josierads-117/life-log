@@ -452,8 +452,10 @@ function applyFeeds(){if(!feeds)return;let ch=false;
     /* your Goodreads "date read" wins, unless you've typed a different date here */
     if(d&&it.grRead!==d){it.grRead=d;c=true;if(it.status==='done'&&it.doneSrc!=='you')it.doneDate=d}
     if(c){it.u=now();ch=true}}
-  for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;const key=f.link||(f.date+f.title);if(it.lbSeen===key)continue;let c=true;it.lbSeen=key;
+  for(const f of (feeds.letterboxd||{}).diary||[]){const it=findFilm(f);if(!it)continue;const key=f.link||(f.date+f.title);it.lbKeys=it.lbKeys||(it.lbSeen?[it.lbSeen]:[]);if(it.lbKeys.includes(key))continue;let c=true;
+    it.lbKeys=[key,...it.lbKeys].slice(0,30);it.lbSeen=key;
     if(it.status!=='done')it.status='done';
+    if(isDay(f.date))addWatch(it,f.date,f.rewatch);
     if(f.date&&(!it.doneDate||f.date>it.doneDate))it.doneDate=f.date;
     if(f.rating&&!it.rating)it.rating=Math.round(f.rating*2)/2;
     if(f.tmdb&&!(it.ext&&it.ext.tmdb)){it.ext={...(it.ext||{}),tmdb:f.tmdb};c=true}
@@ -721,6 +723,8 @@ const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||i
 const usTag=it=>it.type==='tv'&&!it.rel&&it.relUS?' (US date)':'';
 /* TV between seasons: caught up (or finished) with a dated next season */
 const waitingSeason=it=>it.type==='tv'&&!it.rel&&/^S\d/.test(it.relNote||'')&&!(it.eps||[]).some(e=>e[4]&&e[4]<=today()&&!(it.seen||{})[e[0]]);
+/* every time you've watched a film: [date, rewatch?], newest first */
+function addWatch(it,d,re){it.watches=(it.watches||(isDay(it.doneDate)&&it.doneDate!==d?[[it.doneDate,0]]:[])).filter(w=>w[0]!==d);it.watches.push([d,re?1:0]);it.watches.sort((a,b)=>b[0].localeCompare(a[0]))}
 function setStatus(it,s){if(it.status!==s&&s==='hold')it.holdAt=now();if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
@@ -824,13 +828,19 @@ function nextIssueOut(it){return upcomingIssues(it)[0]||null}
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
 const showIsUK=it=>{const e=it.ext||{};return e.uk!=null?e.uk:(e.netc==='GB'||(!!e.web&&!e.netc))};
 function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00:00').getTime()+days*864e5).toISOString().slice(0,10),soon=v=>isDay(v)&&v>=t&&v<=hz;
-  for(const i of items()){if(i.status==='done'||i.status==='dropped')continue;
+  for(const i of items()){if(i.status==='dropped'||(i.status==='done'&&!(i.type==='tv'&&waitingSeason(i))))continue;
     if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit)+(i.vtime?' '+i.vtime:''),i.visit])}
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
     else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
     else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:'')+(i.venue?' · '+i.venue:''),i.visit]);
     else if(i.type==='tv'){
-      if(i.status==='doing'&&i.eps&&i.eps.length){const nx=i.eps.find(e=>e[4]&&e[4]>=t&&!(i.seen||{})[e[0]]);if(nx&&soon(nx[4]))out.push([i,`${epCode(nx)} · ${fmtD(nx[4])}${showIsUK(i)?'':' (US date)'}`,nx[4]]);continue}
+      /* every upcoming episode; several from one season on one day are grouped, and a whole season on one day says so */
+      if(i.status!=='want'&&i.eps&&i.eps.length){const fut=i.eps.filter(e=>soon(e[4])&&!(i.seen||{})[e[0]]);const by={};for(const e of fut)(by[e[4]+'|'+e[1]]=by[e[4]+'|'+e[1]]||[]).push(e);
+        const us=showIsUK(i)?'':' (US date)';
+        for(const g of Object.values(by)){const d=g[0][4],sn=g[0][1],season=i.eps.filter(e=>e[1]===sn);const whole=g.length>=2&&g.length===season.length;
+          const what=whole?`S${sn} · all ${g.length} episodes`:g.length>=5?`S${sn} · ${g.length} episodes (E${g[0][2]}–E${g[g.length-1][2]})`:g.length>1?`${epCode(g[0])}–E${g[g.length-1][2]} (${g.length} episodes)`:epCode(g[0])+(g[0][3]&&!/^Episode \d+$/i.test(g[0][3])?' “'+g[0][3]+'”':'');
+          out.push([i,what+us,d])}
+        if(fut.length)continue}
       if(soon(relOf(i)))out.push([i,(i.relNote&&!i.rel?i.relNote+' · ':'')+(usTag(i)?'Out '+fmtD(relOf(i))+usTag(i):'UK release '+fmtD(relOf(i))),relOf(i)])}
     else if(i.type==='comic'&&i.status==='pull'){const nx=nextIssueOut(i);const arr=nx&&deliveryDay(nx.date);if(nx&&soon(arr))out.push([i,`#${nx.num} arrives ${fmtD(arr)}`,arr])}}
   return out.sort((a,b)=>a[2].localeCompare(b[2]))}
@@ -850,13 +860,15 @@ async function copyWidget(){const m=$('#wmsg');try{if(!cfg.gistOwner)await pullG
     catch{if(m)m.innerHTML='Copy this into a new script in Scriptable:<textarea readonly style="width:100%;height:120px;margin-top:6px" onclick="this.select()">'+esc(code)+'</textarea>'}}
   catch(e){if(m)m.textContent='Could not make the script: '+(e.message||e)}}
 function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
-  const upcoming=comingUp().slice(0,20);
-  const fr=friendsByNeed().slice(0,5);const tk=openTasks().slice(0,6);
+  const t0=today(),hz=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
+  const dueTasks=openTasks().filter(x=>isDay(x.due)&&x.due<=hz).map(x=>[{task:x},x.due<t0?'Overdue':'Due',x.due]);
+  const upcoming=comingUp().concat(dueTasks).sort((a,b)=>a[2].localeCompare(b[2])).slice(0,24);
+  const fr=friendsByNeed().slice(0,5);const inCu=new Set(upcoming.filter(x=>x[0].task).map(x=>x[0].task.id));const tk=openTasks().filter(x=>!inCu.has(x.id)).slice(0,6);
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
-  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>`<div class="li"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></button>${(i.tickets||[]).length?`<button class="btn sm pri" data-act="ticket" data-id="${esc(i.id)}" data-n="0">Ticket${i.tickets.length>1?'s':''}</button>`:''}<span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></div>`).join('')}</div></section>`:''}
-  <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">No open tasks.</div>`}</section>
+  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>i.task?`<div class="li"><button class="check" role="checkbox" aria-checked="false" aria-label="Done" data-act="tdone" data-id="${esc(i.task.id)}"></button><a class="grow" href="#admin" style="color:inherit;text-decoration:none"><b>${esc(i.task.text)}</b><div class="meta ${label==='Overdue'?'over':''}">task · ${label==='Overdue'?'overdue since '+esc(fmtD(v)):'due '+esc(fmtD(v))}</div></a><span class="badge ${label==='Overdue'||daysSince(v)>-8?'w':''}">${esc(ago(v))}</span></div>`:`<div class="li"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></button>${(i.tickets||[]).length?`<button class="btn sm pri" data-act="ticket" data-id="${esc(i.id)}" data-n="0">Ticket${i.tickets.length>1?'s':''}</button>`:''}<span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></div>`).join('')}</div></section>`:''}
+  <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">${inCu.size?'Nothing else open.':'No open tasks.'}</div>`}</section>
   <section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>`}
 
 const byOrd=(a,b)=>((a.ord??1e15)-(b.ord??1e15))||String(a.name).localeCompare(String(b.name));
@@ -1137,7 +1149,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   ${it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length?`<p><button class="btn sm" data-act="allseen" data-id="${esc(it.id)}">Mark whole show watched</button></p>`:''}
   ${extra}
   ${['theatre','film','exhibition'].includes(it.type)?ticketBlock(it):''}
-  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">${{film:'Watched on',book:'Read on',tv:'Finished on',theatre:'Seen on',exhibition:'Visited on'}[it.type]||'Finished on'}<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>`:''}</div></div>
+  <div class="blk"><div class="form">${itemFields(it)}${it.status==='done'?`<label class="f">${{film:'Watched on',book:'Read on',tv:'Finished on',theatre:'Seen on',exhibition:'Visited on'}[it.type]||'Finished on'}<input type="date" data-set="doneDate" value="${esc(it.doneDate||'')}"></label>${it.type==='film'?`<div class="f" style="flex:1 1 100%">${(it.watches||[]).length>1?`<span class="small"><b>Watched ${it.watches.length} times:</b> ${it.watches.map(w=>esc(fmtDate(w[0]))+(w[1]?' (rewatch)':'')).join(', ')}</span>`:''}<button class="btn sm" type="button" data-act="rewatch" data-id="${esc(it.id)}" style="align-self:flex-start">+ Log a rewatch today</button></div>`:''}`:''}</div></div>
   <div class="blk"><h3>Lists</h3>${lists.length?`<div class="chips">${lists.map(l=>`<button class="chip" data-act="tl" data-id="${esc(it.id)}" data-l="${esc(l.id)}" aria-pressed="${(it.lists||[]).includes(l.id)}">${esc(l.name)}</button>`).join('')}</div>`:'<p class="muted small">No lists yet. Make one on the <a href="#lists">Lists</a> page.</p>'}</div>
   <div class="blk" style="display:grid;gap:10px"><label class="f">Notes<textarea data-set="notes" placeholder="Who recommended it, where to watch, thoughts…">${esc(it.notes||'')}</textarea></label>
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
@@ -1408,6 +1420,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'icommit':commitImport();break;
   case'ical':addToCalendar(S.items[b.dataset.id]);break;
   case'hctest':{const m=$('#hcmsg');m.textContent='Testing…';hcSearch('Project Hail Mary').then(r=>m.textContent=`Working: ${r.length} results for "Project Hail Mary"${r[0]?' (top: '+r[0].title+(r[0].author?', '+r[0].author:'')+')':''}`).catch(e=>m.textContent='Not working: '+e.message);break}
+  case'rewatch':{const d=today();if(!(it.watches||[]).length&&isDay(it.doneDate)&&it.doneDate!==d)it.watches=[[it.doneDate,0]];addWatch(it,d,1);it.doneDate=d;it.doneSrc='you';put('items',it);toastLink('Rewatch logged','Log on Letterboxd',(links(it).find(l=>l[0]==='Letterboxd')||[])[1]||'https://letterboxd.com');break}
   case'datesall':refreshAllDates(true);break;
   case'wcopy':copyWidget();break;
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
