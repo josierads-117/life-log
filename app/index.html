@@ -486,6 +486,28 @@ async function hcSearch(q){const b=igdbBase();if(!b||!cfg.hc)throw new Error('Ha
   let res=(((j||{}).data||{}).search||{}).results;if(typeof res==='string'){try{res=JSON.parse(res)}catch{res={}}}
   return ((res||{}).hits||[]).map(h=>h.document||h).filter(d=>d&&d.title).map(hcRes)}
 /* books you already have: Hardcover covers, page counts and series, once; exact title and author only */
+const UK_NAMES=['united kingdom','uk','great britain','england','scotland','wales','gb'];
+const UK_PUBS=/\b(uk|gollancz|orbit uk|headline|hodder|penguin random house uk|jonathan cape|chatto|bloomsbury|faber|picador|macmillan uk|pan macmillan|harpercollins uk|harper voyager uk|fourth estate|hamish hamilton|viking uk|transworld|bantam press|doubleday uk|little, brown uk|abacus|sphere|virago|canongate|profile books|granta|serpent's tail|titan books|jo fletcher|tor uk)\b/i;
+/* returns {d, where} for the best publication date: a UK edition if there is one, else the earliest */
+async function bookPubDate(it){const e=it.ext||{};
+  if(e.hc&&cfg.hc&&igdbBase()){try{const j=await getJSON(igdbBase()+'/?bookdates='+enc(e.hc));const b=(((j||{}).data||{}).books||[])[0];
+      if(b){const eds=(b.editions||[]).filter(x=>fullDay(x.release_date)&&(!x.language||!x.language.language||/english/i.test(x.language.language)));
+        const uk=eds.filter(x=>x.country&&UK_NAMES.includes(String(x.country.name||'').toLowerCase())||(!x.country&&x.publisher&&UK_PUBS.test(x.publisher.name||''))).map(x=>x.release_date).sort();
+        if(uk[0])return {d:uk[0],where:'United Kingdom'};
+        const all=eds.map(x=>[x.release_date,x.country&&x.country.name||'']).sort((a,b)=>a[0].localeCompare(b[0]));
+        if(all[0])return {d:all[0][0],where:all[0][1]||'United States'};
+        if(fullDay(b.release_date))return {d:b.release_date,where:'United States'}}}catch{}}
+  try{const auth=(it.sub||'').split(' · ')[0];const j=await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${enc('intitle:'+it.title+(auth?' inauthor:'+auth:''))}&maxResults=10&printType=books&country=GB`);
+    const ds=(j.items||[]).map(v=>v.volumeInfo||{}).filter(v=>norm(v.title||'')===norm(it.title)&&fullDay(v.publishedDate)).map(v=>v.publishedDate).sort();
+    if(ds.length){const fut=ds.filter(d=>d>=today());return {d:fut[0]||ds[0],where:'',gb:1}}}catch{}
+  return null}
+function setPub(it,r){if(!r){return false}const was=[it.pubAuto,it.relUS,it.relWhere].join('|');it.pubAuto=r.d;
+  if(r.where==='United Kingdom'||r.gb){delete it.relUS;delete it.relWhere}else{it.relUS=1;it.relWhere=r.where||'United States'}return was!==[it.pubAuto,it.relUS,it.relWhere].join('|')}
+/* to-read books: check publication dates once (and monthly for ones not out yet) */
+async function backfillPubDates(){if(!navigator.onLine)return;const t=now();
+  const todo=items().filter(i=>i.type==='book'&&(i.status==='want'||i.status==='hold')&&!i.rel&&(!i.pubTry||t-i.pubTry>(i.pubAuto&&i.pubAuto>=today()?7:120)*864e5));let ch=0;
+  for(const i of todo){try{if(setPub(i,await bookPubDate(i)))ch++}catch{}i.pubTry=t;S.items[i.id]=i;await new Promise(r=>setTimeout(r,i.ext&&i.ext.hc?1100:400))}
+  if(todo.length){if(ch)for(const i of todo)i.u=now();persist();renderAll()}}
 async function backfillHardcover(){if(!cfg.hc||!igdbBase()||!navigator.onLine)return;const t=now();
   const todo=items().filter(i=>i.type==='book'&&!(i.ext&&i.ext.hc)&&(!i.hcTry||t-i.hcTry>30*864e5));
   for(const i of todo){try{const auth=(i.sub||'').split(' · ')[0];const r=(await hcSearch(i.title+(auth?' '+auth:''))).filter(x=>norm(x.title)===norm(i.title)&&(!auth||!x.author||lastName(x.author)===lastName(auth)));
@@ -714,15 +736,15 @@ function subline(it){
     return [isDay(it.visit)&&it.visit>=today()?'Visiting '+fmtD(it.visit):it.opens&&isFuture(it.opens)?'Opens '+fmtD(it.opens):it.date?'Closes '+fmtD(it.date):'',it.venue].filter(Boolean).join(' · ')||it.sub||''}
   if(it.type==='film'&&live&&isDay(it.visit)&&it.visit>=today())return 'Booked '+fmtD(it.visit);
   if(it.type==='game'&&live&&it.rel&&isFuture(it.rel))return dkey(it.rel)==='9999'?it.rel:'Out '+fmtD(it.rel);
-  if((it.type==='film'||it.type==='tv')&&live&&relOf(it)&&isFuture(relOf(it)))return (seasonTag(it,relOf(it))?seasonTag(it,relOf(it))+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it))+usTag(it));
+  if((it.type==='film'||it.type==='tv'||it.type==='book')&&live&&it.status!=='doing'&&relOf(it)&&isFuture(relOf(it)))return (seasonTag(it,relOf(it))?seasonTag(it,relOf(it))+' ':'')+(dkey(relOf(it))==='9999'?relOf(it):'Out '+fmtD(relOf(it))+usTag(it));
   if(it.status==='done'&&it.doneDate)return fmtDate(it.doneDate);
   if(it.type==='film'&&it.dir)return [it.year||yearOf(it)||'',it.dir,fmtRun(+it.runtime||0)].filter(Boolean).join(' · ');
   return it.sub||''}
 /* a show's next season only counts once you've started it, or if the whole show is new */
-const relOf=it=>it.rel||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.status==='next'||it.relNote==='Premiere'||(it.status==='done'&&/^S\d/.test(it.relNote||'')))?it.relAuto:'');
+const relOf=it=>it.rel||(it.type==='book'&&it.pubAuto)||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.status==='next'||it.relNote==='Premiere'||(it.status==='done'&&/^S\d/.test(it.relNote||'')))?it.relAuto:'');
 /* which season a TV release date is, from the episode list, whether the date was typed or came from TVmaze */
 function seasonTag(it,d){if(it.type!=='tv')return '';const e=(it.eps||[]).find(e=>e[4]===d&&e[2]<=1);if(e)return e[1]>1||(it.eps||[]).some(x=>x[1]<e[1])?'S'+e[1]:'Premiere';return !it.rel&&it.relNote?it.relNote:''}
-const usTag=it=>it.type==='tv'&&!it.rel&&it.relUS?' (US date)':'';
+const usTag=it=>(it.type==='tv'||it.type==='book')&&!it.rel&&it.relUS?(it.type==='book'&&it.relWhere&&it.relWhere!=='United States'?' ('+it.relWhere+' date)':' (US date)'):'';
 /* TV between seasons: caught up (or finished) with a dated next season */
 const waitingSeason=it=>it.type==='tv'&&!it.rel&&/^S\d/.test(it.relNote||'')&&!(it.eps||[]).some(e=>e[4]&&e[4]<=today()&&!(it.seen||{})[e[0]]);
 /* every time you've watched a film: [date, rewatch?], newest first */
@@ -735,7 +757,8 @@ function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'U
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
   it.ord=topOrd(items().filter(i=>i.type===type));if(listId)it.lo={[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};
   if(r.dtE){applyDt(it,r.dtE);it.sub=dtSum(r.dtE,it.venue).venue||''}
-  put('items',it);applyFeeds();if(type==='comic')applyLocg();enrich(it);return it}
+  put('items',it);applyFeeds();if(type==='comic')applyLocg();enrich(it);
+  if(type==='book'&&(status||'want')==='want')bookPubDate(it).then(r=>{const x=S.items[it.id];if(x&&!x.rel&&setPub(x,r)){x.pubTry=now();put('items',x,true)}}).catch(()=>{});return it}
 
 /* ---------- rendering ---------- */
 function poster(it,tag){const t=`var(--${it.type})`;const p=progress(it);
@@ -834,6 +857,7 @@ function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00
     if(i.type==='theatre'){if(soon(i.visit))out.push([i,'Booked for '+fmtD(i.visit)+(i.vtime?' '+i.vtime:''),i.visit])}
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
     else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
+    else if(i.type==='book'&&i.status!=='doing'&&soon(relOf(i)))out.push([i,'Out '+fmtD(relOf(i))+usTag(i),relOf(i)]);
     else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:'')+(i.venue?' · '+i.venue:''),i.visit]);
     else if(i.type==='tv'){
       /* every upcoming episode; several from one season on one day are grouped, and a whole season on one day says so */
@@ -885,7 +909,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   if(q)all=all.filter(i=>norm(i.title+' '+(i.sub||'')).includes(q));
   const sg=suggestions(type);
   const ctx=sel?'list:'+sel:'tab';const mode=sel?(view.sort['list-'+sel]||'custom'):(view.sort[type]||'smart');const ro=view.reorder==='tab:'+type+':'+(sel||'');
-  const releasing=(type==='film'||type==='tv'||type==='game')?all.filter(i=>relOf(i)&&isFuture(relOf(i))&&(i.status==='want'||i.status==='hold'||i.status==='next'||((i.status==='done'||i.status==='doing')&&waitingSeason(i)))):[];const relSet=new Set(releasing.map(i=>i.id));
+  const releasing=(type==='film'||type==='tv'||type==='game'||type==='book')?all.filter(i=>relOf(i)&&isFuture(relOf(i))&&(i.status==='want'||i.status==='hold'||i.status==='next'||((i.status==='done'||i.status==='doing')&&waitingSeason(i)))):[];const relSet=new Set(releasing.map(i=>i.id));
   const groupsOf=(s,a)=>{if(type==='book'&&s==='want'&&(mode==='custom'||mode==='smart')&&a.some(i=>i.plan)){const ms=[...new Set(a.map(i=>i.plan).filter(Boolean))].sort();return [...ms.map(m=>[fmtMonth(m),a.filter(i=>i.plan===m)]),['Later',a.filter(i=>!i.plan)]].filter(g=>g[1].length)}
     if(mode==='director'){const ds=[...new Set(a.map(i=>i.dir||''))].sort((x,y)=>(!x)-(!y)||x.localeCompare(y));return ds.map(d=>[d||'Director not known',a.filter(i=>(i.dir||'')===d)])}
     return [[null,a]]};
@@ -1162,6 +1186,7 @@ const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Dat
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
+  if(it.type==='book'&&it.status!=='done')f.push(dateField('UK publication date','rel',relOf(it),!it.rel&&it.pubAuto?(it.relUS?'Only a '+esc(it.relWhere||'US')+' date found so far':'Found automatically'):''));
   if(it.type==='book')f.push(`<label class="f">Series<input type="text" data-set="series" value="${esc(it.series||'')}" placeholder="e.g. The Expanse #2"></label>`);
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
@@ -1521,7 +1546,7 @@ function migrate(){let ch=false;
   if(ch)persist()}
 /* ---------- boot ---------- */
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
-migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);
+migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);setTimeout(backfillPubDates,20000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='dropped'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>(i.status==='done'?7:2)*864e5)){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
