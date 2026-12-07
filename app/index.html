@@ -73,7 +73,7 @@ section>h3 small{font:13px Inter,sans-serif;color:var(--mute)}
 .poster .bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.35)}
 .poster .bar i{display:block;height:100%;background:#fff}
 .card .t{font-weight:600;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card .s{font-size:13px;color:var(--mute);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .s{font-size:13px;color:var(--mute);line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .qa{align-self:flex-start;border:1px solid var(--line);background:var(--card);border-radius:8px;font-size:13px;padding:5px 9px;min-height:32px;white-space:nowrap}
 .qa:hover{border-color:var(--acc);color:var(--acc)}
 .empty{border:1.5px dashed var(--line);border-radius:var(--r);padding:28px;text-align:center;color:var(--mute)}
@@ -116,8 +116,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .x{border:0;background:var(--card);border:1px solid var(--line);border-radius:99px;width:40px;height:40px;font-size:20px;line-height:1}
 .hero{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:start;margin-bottom:18px}
 @media(max-width:420px){.hero{grid-template-columns:96px 1fr}}
-.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:4px}
-.seg button{flex:1 1 auto;border:0;background:none;border-radius:8px;padding:8px 10px;font-size:14px;min-height:38px;white-space:nowrap}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:4px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:4px}
+.seg button{border:0;background:none;border-radius:8px;padding:8px 6px;font-size:14px;min-height:38px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .links a{font-size:14px;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
@@ -149,6 +149,9 @@ pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-r
 h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-transform:none}h4.sub small{font-weight:400}
 .dfield{display:flex;gap:6px}.dfield input[type=text]{flex:1}.dfield .dpick{flex:0 0 54px;width:54px;padding:6px;color:transparent}
 .dfield .dpick::-webkit-datetime-edit{display:none}
+@media (max-width:560px){.f:has(.dfield),.f:has(input[type=time]),.f:has(input[type=date]){flex-basis:100%}}
+.cuside{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.form>.calrow,.calrow{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 100%}
 .ibar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:10px;justify-content:flex-end;padding:12px max(4vw,16px) calc(12px + var(--safe-b));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line)}
 .irow.iflag{box-shadow:inset 3px 0 0 #c98a12}
 .tix{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.tick{display:grid;gap:4px}.tqr{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px;display:block;width:100%}.tqr svg,.tqr img{width:100%;height:auto;display:block}
@@ -689,7 +692,9 @@ async function enrich(it,quiet){
   }catch(e){/* offline or not found: fine */}
   if(quiet)softSave(it);else{put('items',it,true);renderAll()}}
 /* one call gets the show (for its channel) and every episode */
-async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}?embed=episodes`);
+async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}?embed[]=episodes&embed[]=seasons`);
+  /* named seasons ("Night Country", "Coven"): skip plain "Season 2" / "Series 2" */
+  it.snames={};for(const x of ((j._embedded||{}).seasons)||[]){const nm=String(x.name||'').trim();if(nm&&!/^(season|series|part|volume|book)\s*\d+$/i.test(nm)&&nm.toLowerCase()!==String(it.title||'').toLowerCase())it.snames[x.number]=nm}
   if(/^\d{4}-\d{2}-\d{2}$/.test(j.premiered||'')&&!/^\d{4}-\d{2}-\d{2}$/.test(it.first||''))it.first=j.premiered;
   if(!it.firstWhere)it.firstWhere=tvWhere(j);
   const eps=((j._embedded||{}).episodes)||[];it.eps=eps.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{};
@@ -719,13 +724,15 @@ function links(it){const L=[],e=it.ext||{},q=enc(it.title);
 function epInfo(it){const eps=it.eps||[],seen=it.seen||{},t=today();const aired=eps.filter(e=>!e[4]||e[4]<=t);
   const seenN=eps.filter(e=>seen[e[0]]).length;const next=aired.find(e=>!seen[e[0]]);return {total:eps.length,aired:aired.length,seenN,next}}
 const epCode=e=>`S${e[1]}E${e[2]}`;
+const sName=(it,n)=>((it&&it.snames)||{})[n]||'';
+const sLabel=(it,n)=>'S'+n+(sName(it,n)?': '+sName(it,n):'');
 function progress(it){if(it.type==='tv'&&it.eps&&it.eps.length){const i=epInfo(it);return i.aired?i.seenN/i.aired:0}
   if(it.type==='comic'&&it.iss&&it.iss.length){const i=issInfo(it);return i.out?i.readN/i.out:0}
   if(it.pages&&it.page)return Math.min(1,it.page/it.pages);return null}
 function subline(it){
   if(it.type==='comic'&&it.status==='pull'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} arrives ${fmtD(deliveryDay(nx.date))}`;return 'Up to date'}
   if(it.type==='comic'&&it.status==='doing'){const i=it.iss&&it.iss.length?issInfo(it):null;if(i&&i.next)return 'Next: #'+i.next[1]+(i.out-i.readN>1?` (${i.out-i.readN} to read)`:'');const nx=nextIssueOut(it);if(nx)return `#${nx.num} out ${fmtD(nx.date)}`;if(i)return 'Up to date'}
-  if(it.type==='tv'&&waitingSeason(it)&&relOf(it)&&isFuture(relOf(it)))return it.relNote+' out '+fmtD(relOf(it))+usTag(it);
+  if(it.type==='tv'&&waitingSeason(it)&&relOf(it)&&isFuture(relOf(it)))return seasonTag(it,relOf(it))+' out '+fmtD(relOf(it))+usTag(it);
   if(it.type==='tv'&&it.eps&&it.eps.length&&it.status==='doing'){const i=epInfo(it);return i.next?'Next: '+epCode(i.next):i.aired<i.total?'Up to date':'All watched'}
   if((it.type==='book'||it.type==='comic')&&it.status==='doing'&&it.page)return 'p. '+it.page+(it.pages?' of '+it.pages:'');
   const live=it.status!=='done'&&it.status!=='dropped';
@@ -747,7 +754,8 @@ function subline(it){
 /* a show's next season only counts once you've started it, or if the whole show is new */
 const relOf=it=>it.rel||(it.type==='book'&&it.pubAuto)||(it.relAuto&&(it.status==='doing'||it.status==='hold'||it.status==='next'||it.relNote==='Premiere'||(it.status==='done'&&/^S\d/.test(it.relNote||'')))?it.relAuto:'');
 /* which season a TV release date is, from the episode list, whether the date was typed or came from TVmaze */
-function seasonTag(it,d){if(it.type!=='tv')return '';const e=(it.eps||[]).find(e=>e[4]===d&&e[2]<=1);if(e)return e[1]>1||(it.eps||[]).some(x=>x[1]<e[1])?'S'+e[1]:'Premiere';return !it.rel&&it.relNote?it.relNote:''}
+function seasonTag(it,d){if(it.type!=='tv')return '';const e=(it.eps||[]).find(e=>e[4]===d&&e[2]<=1);if(e)return e[1]>1||(it.eps||[]).some(x=>x[1]<e[1])?sLabel(it,e[1]):'Premiere';
+  if(!it.rel&&it.relNote){const m=/^S(\d+)$/.exec(it.relNote);return m?sLabel(it,+m[1]):it.relNote}return ''}
 const usTag=it=>(it.type==='tv'||it.type==='book')&&!it.rel&&it.relUS?(it.type==='book'&&it.relWhere&&it.relWhere!=='United States'?' ('+it.relWhere+' date)':' (US date)'):'';
 /* TV between seasons: caught up (or finished) with a dated next season */
 const waitingSeason=it=>it.type==='tv'&&!it.rel&&/^S\d/.test(it.relNote||'')&&!(it.eps||[]).some(e=>e[4]&&e[4]<=today()&&!(it.seen||{})[e[0]]);
@@ -768,6 +776,7 @@ function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'U
 function poster(it,tag){const t=`var(--${it.type})`;const p=progress(it);
   return `<span class="poster" style="--t:${t}">${it.img&&safeUrl(it.img)?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="ph">${it.img?'':esc(it.title)}</span>${tag?`<span class="tag">${esc(TYPES[it.type].one)}</span>`:''}${p!=null&&it.status==='doing'?`<span class="bar"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</span>`}
 function quick(it){
+  if((it.status!=='doing'&&relOf(it)&&isFuture(relOf(it)))||waitingSeason(it))return '';
   if(it.type==='comic'&&it.status!=='done'&&it.iss&&it.iss.length){const i=issInfo(it);if(i.next)return `<button class="qa" data-act="nexti" data-id="${esc(it.id)}">✓ #${esc(i.next[1])}</button>`}
   if(it.type==='tv'&&it.status!=='done'&&it.eps&&it.eps.length){const i=epInfo(it);if(i.next)return `<button class="qa" data-act="next" data-id="${esc(it.id)}">✓ ${epCode(i.next)}</button>`}
   const q=(s,l)=>`<button class="qa" data-act="status" data-s="${s}" data-id="${esc(it.id)}">${l}</button>`;
@@ -862,13 +871,13 @@ function comingUp(days=14){const out=[],t=today(),hz=new Date(new Date(t+'T12:00
     else if(i.type==='exhibition'){if(soon(i.visit))out.push([i,'Visiting '+fmtD(i.visit),i.visit]);else if(soon(i.opens))out.push([i,'Opens '+fmtD(i.opens),i.opens]);else if(soon(i.date))out.push([i,'Closes '+fmtD(i.date),i.date])}
     else if(i.type==='game'&&soon(i.rel))out.push([i,'Out '+fmtD(i.rel),i.rel]);
     else if(i.type==='book'&&i.status!=='doing'&&soon(relOf(i)))out.push([i,'Out '+fmtD(relOf(i))+usTag(i),relOf(i)]);
-    else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:'')+(i.venue?' · '+i.venue:''),i.visit]);
+    else if(i.type==='film'&&soon(i.visit))out.push([i,'Cinema booked '+fmtD(i.visit)+(i.vtime?' '+i.vtime:''),i.visit]);
     else if(i.type==='tv'){
       /* every upcoming episode; several from one season on one day are grouped, and a whole season on one day says so */
       if(i.status!=='want'&&i.eps&&i.eps.length){const fut=i.eps.filter(e=>soon(e[4])&&!(i.seen||{})[e[0]]);const by={};for(const e of fut)(by[e[4]+'|'+e[1]]=by[e[4]+'|'+e[1]]||[]).push(e);
         const us=showIsUK(i)?'':' (US date)';
         for(const g of Object.values(by)){const d=g[0][4],sn=g[0][1],season=i.eps.filter(e=>e[1]===sn);const whole=g.length>=2&&g.length===season.length;
-          const what=whole?`S${sn} · all ${g.length} episodes`:g.length>=5?`S${sn} · ${g.length} episodes (E${g[0][2]}–E${g[g.length-1][2]})`:g.length>1?`${epCode(g[0])}–E${g[g.length-1][2]} (${g.length} episodes)`:epCode(g[0])+(g[0][3]&&!/^Episode \d+$/i.test(g[0][3])?' “'+g[0][3]+'”':'');
+          const what=whole?`${sLabel(i,sn)} · all ${g.length} episodes`:g.length>=5?`${sLabel(i,sn)} · ${g.length} episodes (E${g[0][2]}–E${g[g.length-1][2]})`:g.length>1?`${epCode(g[0])}–E${g[g.length-1][2]} (${g.length} episodes)`:epCode(g[0])+(g[0][3]&&!/^Episode \d+$/i.test(g[0][3])?' “'+g[0][3]+'”':'');
           out.push([i,what+us,d])}
         if(fut.length)continue}
       if(soon(relOf(i)))out.push([i,(seasonTag(i,relOf(i))?seasonTag(i,relOf(i))+' · ':'')+(usTag(i)?'Out '+fmtD(relOf(i))+usTag(i):'UK release '+fmtD(relOf(i))),relOf(i)])}
@@ -889,6 +898,7 @@ async function copyWidget(){const m=$('#wmsg');try{if(!cfg.gistOwner)await pullG
     try{await navigator.clipboard.writeText(code);if(m)m.textContent='Copied. Now paste it into a new script in Scriptable.'}
     catch{if(m)m.innerHTML='Copy this into a new script in Scriptable:<textarea readonly style="width:100%;height:120px;margin-top:6px" onclick="this.select()">'+esc(code)+'</textarea>'}}
   catch(e){if(m)m.textContent='Could not make the script: '+(e.message||e)}}
+const CU_KIND={tv:'TV',film:'film',book:'book',comic:'comic',game:'game',theatre:'theatre',exhibition:'exhibition'};
 function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status==='doing'&&i.type!=='theatre'&&i.type!=='exhibition'),'doing','smart');
   const t0=today(),hz=new Date(Date.now()+14*864e5).toISOString().slice(0,10);
   const dueTasks=openTasks().filter(x=>isDay(x.due)&&x.due<=hz).map(x=>[{task:x},x.due<t0?'Overdue':'Due',x.due]);
@@ -897,7 +907,7 @@ function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status===
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
-  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>i.task?`<div class="li"><button class="check" role="checkbox" aria-checked="false" aria-label="Done" data-act="tdone" data-id="${esc(i.task.id)}"></button><a class="grow" href="#admin" style="color:inherit;text-decoration:none"><b>${esc(i.task.text)}</b><div class="meta ${label==='Overdue'?'over':''}">task · ${label==='Overdue'?'overdue since '+esc(fmtD(v)):'due '+esc(fmtD(v))}</div></a><span class="badge ${label==='Overdue'||daysSince(v)>-8?'w':''}">${esc(ago(v))}</span></div>`:`<div class="li"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(TYPES[i.type].one)} · ${esc(label)}${i.venue?' · '+esc(i.venue):''}</div></button>${(i.tickets||[]).length?`<button class="btn sm pri" data-act="ticket" data-id="${esc(i.id)}" data-n="0">Ticket${i.tickets.length>1?'s':''}</button>`:''}<span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></div>`).join('')}</div></section>`:''}
+  ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>i.task?`<div class="li"><button class="check" role="checkbox" aria-checked="false" aria-label="Done" data-act="tdone" data-id="${esc(i.task.id)}"></button><a class="grow" href="#admin" style="color:inherit;text-decoration:none"><b>${esc(i.task.text)}</b><div class="meta ${label==='Overdue'?'over':''}">task · ${label==='Overdue'?'overdue since '+esc(fmtD(v)):'due '+esc(fmtD(v))}</div></a><span class="badge ${label==='Overdue'||daysSince(v)>-8?'w':''}">${esc(ago(v))}</span></div>`:`<div class="li"><button class="grow" style="background:none;border:0;text-align:left;padding:0" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(CU_KIND[i.type]||TYPES[i.type].one)} · ${esc(label)}${i.venue&&(i.type==='theatre'||i.type==='exhibition'||i.type==='film')?' · '+esc(i.venue):''}</div></button><div class="cuside"><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span>${(i.tickets||[]).length?`<button class="btn sm pri" data-act="ticket" data-id="${esc(i.id)}" data-n="0">Ticket${i.tickets.length>1?'s':''}</button>`:''}</div></div>`).join('')}</div></section>`:''}
   <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">${inCu.size?'Nothing else open.':'No open tasks.'}</div>`}</section>
   <section><h3>Catch up with <small><a href="#friends">all friends</a></small></h3>${fr.length?`<div class="list">${fr.map(friendRow).join('')}</div>`:`<div class="empty">Add friends on the <a href="#friends">Friends</a> page.</div>`}</section>`}
 
@@ -1076,17 +1086,22 @@ ${sp('backup','Backup',null,`<p class="muted small">${items().length} items, ${O
 ${sp('import','Import your Notes list',null,`<p class="muted small">Paste your whole note. Headings like Life Admin, Friends, Books, Television, Films, Video Games, Theatre and Museums/Galleries sort things into the right place, and the headings under them become statuses, lists, categories or months. You'll see everything before it's saved.</p>
   <form id="impnote" style="display:grid;gap:8px"><textarea name="x" placeholder="Paste your note here" aria-label="Your note" style="min-height:160px"></textarea><div><button class="btn pri">Review import</button></div></form>`,false)}
   </div>`}
+/* don't redraw under a field you're using: on iPhone that closes the date wheel mid-scroll and loses what you typed.
+   Redraw as soon as you leave the field instead. */
+const editingIn=root=>{const a=document.activeElement;return !!(a&&root&&root.contains(a)&&a.id!=='q'&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]),textarea,select'))};
+let deferred=false;
+document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!editingIn(document.body)){deferred=false;renderAll()}},60),true);
 function renderAll(){const r=(location.hash.slice(1)||'home');renderNav(r);const m=$('#main');
   const prevQ=document.activeElement&&document.activeElement.id==='q';
-  m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='setup'?vSetup():r==='import'?vImport():vHome();
-  if(prevQ){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
+  if(editingIn(m)){deferred=true}else m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='setup'?vSetup():r==='import'?vImport():vHome();
+  if(prevQ&&!deferred){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
   $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':'+ Add';
   if(view.sheet)renderSheet();pill()}
 
 /* ---------- sheets ---------- */
 function openSheet(s){view.sheet=s;renderSheet();$('#scrim').classList.add('on');document.body.style.overflow='hidden'}
 function closeSheet(){view.sheet=null;$('#scrim').classList.remove('on');document.body.style.overflow='';$('#sheet').innerHTML='';renderAll()}
-function renderSheet(){const s=view.sheet,el=$('#sheet');const top=el.scrollTop;
+function renderSheet(){const s=view.sheet,el=$('#sheet');if(editingIn(el)){deferred=true;return}const top=el.scrollTop;
   if(s.kind==='item'){const it=S.items[s.id];if(!it){closeSheet();return}el.innerHTML=itemSheet(it)}
   else if(s.kind==='covers'){el.innerHTML=coverSheet()}
   else if(s.kind==='add'){if(el.dataset.kind==='add'&&el.querySelector('#aq')){paintResults();return}el.innerHTML=addSheet()}
@@ -1164,7 +1179,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
       extra=`<div class="blk"><h3>Episodes</h3><p class="muted small">${i.seenN} of ${i.aired} aired episodes watched${i.next?` · next is ${epCode(i.next)}`:''}</p><div class="progress"><i style="width:${i.aired?Math.round(i.seenN/i.aired*100):0}%"></i></div><br>
       ${i.next?`<p><button class="btn pri" data-act="next" data-id="${esc(it.id)}">Mark ${epCode(i.next)} watched</button></p>`:''}
       ${Object.entries(bySeason).map(([sn,eps])=>{const sc=eps.filter(e=>(it.seen||{})[e[0]]).length;const open=i.next?String(i.next[1])===sn:false;
-        return `<details class="season" ${open?'open':''}><summary><span class="grow">Season ${esc(sn)}</span><span class="small muted">${sc}/${eps.length}</span><button class="btn sm" data-act="season" data-id="${esc(it.id)}" data-sn="${esc(sn)}">${sc===eps.length?'Unmark':'All'}</button></summary>
+        return `<details class="season" ${open?'open':''}><summary><span class="grow">Season ${esc(sn)}${sName(it,sn)?` <span class="muted">· ${esc(sName(it,sn))}</span>`:''}</span><span class="small muted">${sc}/${eps.length}</span><button class="btn sm" data-act="season" data-id="${esc(it.id)}" data-sn="${esc(sn)}">${sc===eps.length?'Unmark':'All'}</button></summary>
         ${eps.map(e=>{const on=!!(it.seen||{})[e[0]];return `<div class="ep ${e[4]&&e[4]>t?'future':''}"><button class="check" role="checkbox" aria-checked="${on}" aria-label="Watched ${epCode(e)}" data-act="ep" data-id="${esc(it.id)}" data-ep="${e[0]}"></button><span class="n">E${e[2]}</span><span class="grow">${esc(e[3])}</span><span class="d">${esc(fmtDate(e[4]))}</span>${on?'':`<button class="up" data-act="upto" data-id="${esc(it.id)}" data-ep="${e[0]}">to here</button>`}</div>`}).join('')}</details>`}).join('')}
       <p><button class="btn sm" data-act="refeps" data-id="${esc(it.id)}">Refresh episode list</button> <span class="small muted">${it.epsAt?'updated '+esc(ago(new Date(it.epsAt).toISOString().slice(0,10))):''}</span></p></div>`}
     else extra=`<div class="blk"><p class="muted">${it.ext&&it.ext.tvmaze?'Episode list not loaded yet.':'Link this show to TVmaze to track episodes.'}</p>${it.ext&&it.ext.tvmaze?`<button class="btn" data-act="refeps" data-id="${esc(it.id)}">Load episodes</button>`:`<button class="btn" data-act="attach" data-id="${esc(it.id)}">Find on TVmaze</button>`}</div>`}
@@ -1187,7 +1202,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <label class="f">Cover image URL<input type="url" data-set="img" value="${esc(it.img||'')}" placeholder="https://"></label></div>
   <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn" data-act="covers" data-id="${esc(it.id)}">Choose another cover</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
 const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
-function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="21 Jan 2027, Feb 2027, Summer 2027…" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
+function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="e.g. 21 Jan 2027 or Spring 2027" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
   if(it.type==='book'&&it.status!=='done')f.push(dateField('UK publication date','rel',relOf(it),!it.rel&&it.pubAuto?(it.relUS?'Only a '+esc(it.relWhere||'US')+' date found so far':'Found automatically'):''));
@@ -1196,11 +1211,11 @@ function itemFields(it){const f=[];
   if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
   if(it.type==='film'&&(it.status!=='done'||it.venue))f.push(`<label class="f">Cinema<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-cinema" placeholder="e.g. Prince Charles Cinema"></label><datalist id="vdl-cinema">${[...new Set(items().filter(i=>i.type==='film'&&i.venue).map(i=>i.venue))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`);
-  if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
+  if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="calrow"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
   if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`,RUNF(it));
   if(it.type==='theatre')f.push(RUNF(it));
-  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
-  if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="f" style="flex:1 1 100%;align-items:flex-start"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
+  if(it.type==='theatre')f.push(`<label class="f">Booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="calrow"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Run starts','date',it.date),dateField('Run ends','end',it.end));
+  if(it.type==='exhibition')f.push(`<label class="f">Visiting on<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="calrow"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`,dateField('Opens','opens',it.opens),dateField('Closes','date',it.date));
   if(it.type==='theatre'||it.type==='exhibition'){const kind=it.type==='theatre'?'theatre':'museum';f.push(`<label class="f">Venue<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-${kind}" placeholder="${kind==='theatre'?'Bush Theatre':'Tate Britain'}"></label><datalist id="vdl-${kind}">${Object.values(S.venues).filter(v=>v.kind===kind).map(v=>`<option value="${esc(v.name)}">`).join('')}</datalist>`)}
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
     f.push(`<label class="f">Plan to read in<select data-set="plan"><option value="">No plan (later)</option>${opts.map(v=>`<option value="${v}" ${it.plan===v?'selected':''}>${esc(fmtMonth(v))}</option>`).join('')}</select></label>`)}
@@ -1552,7 +1567,7 @@ function migrate(){let ch=false;
 {const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
 migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);setTimeout(backfillPubDates,20000);
 /* refresh episode lists for shows in progress, at most every 2 days */
-setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='dropped'&&i.ext&&i.ext.tvmaze&&now()-(i.epsAt||0)>(i.status==='done'?7:2)*864e5)){try{await loadEps(it);softSave(it)}catch{}}
+setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='dropped'&&i.ext&&i.ext.tvmaze&&(!i.snames||now()-(i.epsAt||0)>(i.status==='done'?7:2)*864e5))){try{await loadEps(it);softSave(it)}catch{}}
   if(cfg.cv)for(const it of items().filter(i=>i.type==='comic'&&i.status==='doing'&&i.ext&&i.ext.cv&&now()-(i.issAt||0)>2*864e5)){try{await loadIssues(it);softSave(it)}catch{}}renderAll()},4000);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.sopen)view.sopen[d.dataset.sopen]=d.open},true);
