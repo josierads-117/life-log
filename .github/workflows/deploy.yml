@@ -61,5 +61,20 @@ jobs:
         with:
           path: app
 
-      - id: deployment
+      # Deploy, with one retry: GitHub sometimes takes a few seconds to register the
+      # uploaded site, which shows up as "No artifacts named github-pages were found".
+      - id: first_try
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+
+      - name: Wait before retrying the deploy
+        if: steps.first_try.outcome == 'failure'
+        run: sleep 30
+
+      - id: second_try
+        if: steps.first_try.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      - id: deployment
+        name: Record the site address
+        run: echo "page_url=${{ steps.first_try.outputs.page_url || steps.second_try.outputs.page_url }}" >> "$GITHUB_OUTPUT"
