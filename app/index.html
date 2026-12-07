@@ -289,9 +289,13 @@ function removeRec(coll,id){const rec=S[coll][id];if(!rec)return;delete S[coll][
   toast('Deleted',()=>{delete S.del[id];put(coll,rec)})}
 const items=()=>Object.values(S.items);
 
+const USER_FIELDS=['act','status','doneDate','doneSrc','visit','vtime','rating','seen','seenI','page','lists','ord','holdAt','notes','title','tickets','rel','plan','watches','venue','runtime','first','firstWhere','dir','img','imgSrc','series','date','end','opens','link'];
 function merge(a,b){const o=blank();o.del={...a.del};for(const k in b.del)o.del[k]=Math.max(o.del[k]||0,b.del[k]);
   for(const c of COLLS){const ids=new Set([...Object.keys(a[c]),...Object.keys(b[c])]);
-    for(const id of ids){const x=a[c][id],y=b[c][id];const r=!x?y:!y?x:((y.u||0)>(x.u||0)?y:x);if(o.del[id]&&o.del[id]>=(r.u||0))continue;o[c][id]=r}}
+    for(const id of ids){const x=a[c][id],y=b[c][id];let r=!x?y:!y?x:((y.u||0)>(x.u||0)?y:x);if(o.del[id]&&o.del[id]>=(r.u||0))continue;
+      /* a background lookup on an out-of-date device can make a copy "newer" without you touching it: your own changes win field by field */
+      if(c==='items'&&x&&y){const other=r===x?y:x;if((other.act||0)>(r.act||0)){r={...r};for(const k of USER_FIELDS){if(k in other)r[k]=other[k];else delete r[k]}r.u=Math.max(x.u||0,y.u||0)}}
+      o[c][id]=r}}
   const cut=now()-180*864e5;for(const k in o.del)if(o.del[k]<cut)delete o.del[k];return o}
 const sig=o=>COLLS.map(c=>Object.keys(o[c]).sort().map(id=>id+':'+(o[c][id].u||0)).join(',')).join('|')+'|'+Object.keys(o.del).sort().join(',');
 
