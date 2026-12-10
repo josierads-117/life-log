@@ -6,7 +6,7 @@ const APP_URL = '__APP_URL__';
 
 const C = {
   tv: '#e0533d', film: '#2b44e6', book: '#0f7f8c', comic: '#d6427f',
-  game: '#7a4fd1', theatre: '#a8322f', exhibition: '#c98a12', friend: '#2f8f5b', task: '#6b6b6b',
+  game: '#7a4fd1', theatre: '#a8322f', exhibition: '#c98a12', friend: '#2f8f5b', task: '#6b6b6b', food: '#3f8f5a',
 };
 const bg = Color.dynamic(new Color('#f6f4ef'), new Color('#1c1c1e'));
 const ink = Color.dynamic(new Color('#1a1a1a'), new Color('#f2f2f2'));
@@ -75,10 +75,16 @@ async function build() {
 
   const sections = [];
   const want = k => !only || only.startsWith(k);
+  // today's food: meals for today, plus anything to prep today or tonight
+  const food = (d.ki || []).filter(x => dayDiff(x.d) === 0).map(x => [C.food, x.t, x.l, ''])
+    .concat((d.kp || []).filter(x => dayDiff(x.d) === 0).map(x => [C.food, x.t, 'Prep', x.f]));
+  const foodSec = (!only || only.startsWith('foo') || only.startsWith('kit')) && food.length ? ['Today’s food', food] : null;
   if (want('com') && up.length) sections.push(['Coming up', up.map(x => [C[x.k], x.t, when(x.d), x.l])]);
   if (want('car') && on.length) sections.push(['Carry on', on.map(x => [C[x.k], x.t, x.p || '', x.s])]);
   if (want('tas') && tk.length) sections.push(['Tasks', tk.map(x => [C.task, x.t, x.d ? when(x.d) : '', ''])]);
   if (want('fri') && fr.length) sections.push(['See soon', fr.map(x => [C.friend, x.n, x.a || '', ''])]);
+  // after Coming up, so small and medium widgets still lead with Coming up unless set to "food"
+  if (foodSec) sections.splice(Math.min(1, sections.length), 0, foodSec);
   if (!sections.length) { const t = w.addText(only ? 'Nothing here right now.' : 'Nothing coming up.'); t.font = Font.systemFont(12); t.textColor = mute; w.addSpacer(); return w; }
 
   // small and medium: the first section only; large: as many as fit

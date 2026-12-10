@@ -271,6 +271,13 @@ input.wide{width:100%}
 .seg:has(>button:nth-child(2):last-child){--n:2}.seg:has(>button:nth-child(4):last-child){--n:4}
 @media (max-width:520px){.seg:has(>button:nth-child(4):last-child){--n:2}.seg:has(>button:nth-child(5)){--n:3}}
 .pdays{margin-bottom:var(--s4)}
+.hk-l{flex:none;width:58px}
+.linkish{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;min-height:0}
+.li.prep .grow{line-height:1.4}
+.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.panel.lo{display:grid;gap:var(--s2)}.panel.lo>*{margin:0!important}
+.rbtns{display:flex;gap:var(--s2);flex-wrap:wrap}
+section>h3>a{font-weight:400}
 .dish>.small{line-height:1;align-self:center}
 .addrow{margin-bottom:var(--s3)}
 .list+.aisle,.aisle{margin:var(--s3) 0 var(--s1);text-transform:uppercase;letter-spacing:.05em;font-size:12px}
@@ -1006,7 +1013,7 @@ function widgetData(){const doing=sortItems(items().filter(i=>i.status==='doing'
     up:comingUp(45).slice(0,30).map(([i,l,d])=>({t:i.title,k:i.type,l,d,x:(i.tickets||[]).length?1:0})),
     on:doing.slice(0,10).map(i=>{const p=progress(i);return {t:i.title,k:i.type,s:subline(i)||'',p:p>0&&p<1?Math.round(p*100)+'%':''}}),
     tk:openTasks().slice(0,8).map(t=>({t:t.text,d:t.due||''})),
-    fr:friendsByNeed().filter(f=>f.due).slice(0,5).map(f=>({n:f.name,a:f.last?ago(f.last):'not yet'}))}}
+    fr:friendsByNeed().filter(f=>f.due).slice(0,5).map(f=>({n:f.name,a:f.last?ago(f.last):'not yet'})),...widgetKitchen()}}
 let widgetSent=ls.get('shelf.widgetSent','');
 async function copyWidget(){const m=$('#wmsg');try{if(!cfg.gistOwner)await pullGist();if(!cfg.gistOwner)throw new Error('sync first');
     const code=(await (await fetch('widget.js',{cache:'no-store'})).text()).replace('__DATA_URL__',`https://gist.githubusercontent.com/${cfg.gistOwner}/${cfg.gist}/raw/${WIDGET_FILE}`).replace('__APP_URL__',location.origin+location.pathname);
@@ -1022,6 +1029,7 @@ function vHome(){const it=items();const doing=sortItems(it.filter(i=>i.status===
   const fr=friendsByNeed().slice(0,5);const inCu=new Set(upcoming.filter(x=>x[0].task).map(x=>x[0].task.id));const tk=openTasks().filter(x=>!inCu.has(x.id)).slice(0,6);
   const hr=new Date().getHours();
   return `<div class="head"><h1>${hr<12?'Morning':hr<18?'Afternoon':'Evening'}.</h1></div>
+  ${homeKitchen()}
   <section><h3>Carry on <small>${doing.length} in progress</small></h3>${doing.length?`<div class="row">${doing.map(i=>card(i,true)).join('')}</div>`:`<div class="empty">Nothing in progress. Tap <b>+ Add</b> to start a show, book or game.</div>`}</section>
   ${upcoming.length?`<section><h3>Coming up <small>next two weeks</small></h3><div class="list">${upcoming.map(([i,label,v])=>i.task?`<div class="li"><button class="check" role="checkbox" aria-checked="false" aria-label="Done" data-act="tdone" data-id="${esc(i.task.id)}"></button><a class="grow" href="#admin" style="color:inherit;text-decoration:none"><b>${esc(i.task.text)}</b><div class="meta ${label==='Overdue'?'over':''}">task · ${label==='Overdue'?'overdue since '+esc(fmtD(v)):'due '+esc(fmtD(v))}</div></a><span class="badge ${label==='Overdue'||daysSince(v)>-8?'w':''}">${esc(ago(v))}</span></div>`:`<div class="li">${(i.tickets||[]).length?`<button class="tixicon" data-act="ticket" data-id="${esc(i.id)}" data-n="0" aria-label="Show ticket" title="Show ticket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v3.2a1.8 1.8 0 0 0 0 3.6V17H3v-3.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M12 8.5v7" stroke-dasharray="1.6 1.9"/></svg></button>`:''}<div class="grow"><button style="background:none;border:0;text-align:left;padding:0;width:100%;color:inherit;font:inherit" data-act="open" data-id="${esc(i.id)}"><b>${esc(i.title)}</b><div class="meta">${esc(CU_KIND[i.type]||TYPES[i.type].one)} · ${esc(label)}${i.venue&&(i.type==='theatre'||i.type==='exhibition'||i.type==='film')?' · '+esc(i.venue):''}</div></button></div><div class="cuside"><span class="badge ${/^\d{4}-\d{2}-\d{2}$/.test(v)&&daysSince(v)>-8?'w':''}">${esc(/^\d{4}-\d{2}-\d{2}$/.test(v)?ago(v):fmtD(v))}</span></div></div>`).join('')}</div></section>`:''}
   <section><h3>Admin <small><a href="#admin">all</a></small></h3>${tk.length?`<div class="list">${tk.map(taskRow).join('')}</div>`:`<div class="empty">${inCu.size?'Nothing else open.':'No open tasks.'}</div>`}</section>
@@ -1229,13 +1237,15 @@ function guessRType(title,tags){const t=norm([title,...(tags||[])].join(' '));
   if(/\b(side|side dish|sides|accompaniment)(?:s|es)?\b/.test(t))return 'side';
   if(/\b(main|main course|mains|entree)(?:s|es)?\b/.test(t))return 'main';
   if(/\b(dinner|lunch|supper|one pot|traybake|one pan)(?:s|es)?\b/.test(t))return 'meal';return ''}
-function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
+function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([['stale','most'].includes(view.ksort)?(lastCooked(r)?'made '+ago(lastCooked(r)):'not made yet'):'',rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
 function kitchenList(q,tag,cu,ty){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();if(ty)rs=rs.filter(r=>r.rtype===ty);
   if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(cu)rs=rs.filter(r=>r.cuisine===cu);if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
   const ks=view.ksort||'new';
   if(ks==='az')rs.sort((a,b)=>sortTitle(a.title||'').localeCompare(sortTitle(b.title||''),'en',{sensitivity:'base'}));
   else if(ks==='quick')rs.sort((a,b)=>(recTime(a)||1e9)-(recTime(b)||1e9)||sortTitle(a.title||'').localeCompare(sortTitle(b.title||'')));
-  else rs.sort((a,b)=>(b.cookedAt||b.added||0)-(a.cookedAt||a.added||0));
+  else if(ks==='stale')rs.sort((a,b)=>{const x=lastCooked(a),y=lastCooked(b);return (!x)-(!y)||x.localeCompare(y)||sortTitle(a.title||'').localeCompare(sortTitle(b.title||''))});
+  else if(ks==='most')rs.sort((a,b)=>(b.cooked||[]).length-(a.cooked||[]).length||lastCooked(b).localeCompare(lastCooked(a)));
+  else rs.sort((a,b)=>(b.added||0)-(a.added||0));
   return rs.length?`<div class="grid">${rs.map(recipeCard).join('')}</div>`:`<div class="empty">${recipes().length?'No recipes match that.':'No recipes yet. Tap <b>+ Recipe</b> to add one from a link, a photo or by typing.'}</div>`}
 function vKitchen(){const rd=getRDraft();
   return `<div class="head"><h1>Kitchen</h1></div>
@@ -1243,7 +1253,7 @@ function vKitchen(){const rd=getRDraft();
   ${kTabs()}<div id="kbody">${kBody()}</div>`}
 function kRecipes(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();const cus=[...new Set(recipes().map(r=>r.cuisine).filter(Boolean))].sort();const tys=RTYPES.filter(([k])=>recipes().some(r=>r.rtype===k));
   return `  <section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">Recipes <small>${recipes().length}</small></h3>
-    <select id="ksort" class="sortsel" aria-label="Sort recipes"><option value="new" ${(view.ksort||'new')==='new'?'selected':''}>Newest first</option><option value="az" ${view.ksort==='az'?'selected':''}>A–Z</option><option value="quick" ${view.ksort==='quick'?'selected':''}>Quickest first</option></select></div>
+    <select id="ksort" class="sortsel" aria-label="Sort recipes"><option value="new" ${(view.ksort||'new')==='new'?'selected':''}>Newest first</option><option value="az" ${view.ksort==='az'?'selected':''}>A–Z</option><option value="quick" ${view.ksort==='quick'?'selected':''}>Quickest first</option><option value="stale" ${view.ksort==='stale'?'selected':''}>Not made lately</option><option value="most" ${view.ksort==='most'?'selected':''}>Made most</option></select></div>
   <input type="search" id="kq" placeholder="Search recipes or ingredients" value="${esc(view.kq||'')}" autocomplete="off" style="width:100%;margin-bottom:10px">
   ${tys.length?`<div class="chiplbl small muted">Type</div><div class="chips"><button class="chip" aria-pressed="${!view.kty}" data-act="kty" data-t="">All</button>${tys.map(([k,l])=>`<button class="chip" aria-pressed="${view.kty===k}" data-act="kty" data-t="${k}">${l}</button>`).join('')}</div>`:''}
   ${cus.length?`<div class="chiplbl small muted">Cuisine</div><div class="chips"><button class="chip" aria-pressed="${!view.kcu}" data-act="kcu" data-t="">All</button>${cus.map(t=>`<button class="chip" aria-pressed="${view.kcu===t}" data-act="kcu" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
@@ -1284,7 +1294,7 @@ function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';cons
   return `<div class="sh-top"><span></span><span class="small muted">Recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${r.img?`<img class="rhero" src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
   <h2 style="margin:8px 0 4px">${esc(r.title)}</h2>
-  <div class="small muted">${esc([rtLabel(r.rtype),r.cuisine||'',r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
+  <div class="small muted">${esc([rtLabel(r.rtype),r.cuisine||'',cookedLine(r),r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
   <div class="rbar">${r.serves?`<div class="stepper"><button class="btn sm" data-act="rserv" data-d="-1" aria-label="Fewer servings">−</button><span><b>${serves}</b> serving${serves==1?'':'s'}</span><button class="btn sm" data-act="rserv" data-d="1" aria-label="More servings">+</button></div>`:''}
     ${anyConv?`<button class="btn sm" data-act="runits">${metric?'Show as written':'Show in metric'}</button>`:''}<button class="btn sm pri" data-act="rcook">Start cooking</button></div>
   <section class="rsec"><h3>Ingredients${r.serves?` <small>for ${serves}</small>`:''}</h3><ul class="ings">${ingsOf(r).map((o,n)=>{if(!o)return '';if(o.h)return `<li class="ih">${esc(o.h)}</li>`;const sw=swapsFor(o),has=sw.built.length||sw.mine.length,open=s.swap===n;
@@ -1293,7 +1303,8 @@ function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';cons
         <form class="swapadd" data-item="${esc(o.item)}"><input type="text" name="swap" placeholder="Add your own swap for ${esc(o.item)}" autocomplete="off"><button class="btn sm">Save</button></form></div>`:''}</li>`}).join('')}</ul></section>
   <section class="rsec"><h3>Method</h3>${methodHTML(r.steps||[],metric,us)}</section>
   ${r.notes?`<section class="rsec"><h3>Notes</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notes)}</p></section>`:''}
-  <div class="rsec" style="display:flex;gap:8px"><button class="btn" data-kp="toplan" data-id="${esc(r.id)}">Add to plan</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">Edit</button></div>`}
+  ${cookLogHTML(r)}
+  <div class="rsec rbtns"><button class="btn pri" data-kp="rcooked" data-id="${esc(r.id)}">Cooked it</button><button class="btn" data-kp="toplan" data-id="${esc(r.id)}">Add to plan</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">Edit</button></div>`}
 function methodHTML(steps,metric,us){let out='',n=0,open=false;
   for(const x of steps){if(x.h){if(open)out+='</ol>';out+=`<h4 class="msec">${esc(x.h)}</h4>`;open=false;continue}
     if(!open){out+=`<ol class="steps" start="${n+1}">`;open=true}n++;out+=`<li>${esc(metric?stepMetric(x.t,us):x.t)}</li>`}
@@ -1312,7 +1323,7 @@ function cookHTML(){const c=view.cook,r=S.recipes[c.id];if(!r)return '';const st
   <div id="cooktimers">${timersHTML()}</div>
   ${c.showIng?`<ul class="ings big">${ingsOf(r).map(o=>o?(o.h?`<li class="ih">${esc(o.h)}</li>`:`<li>${esc(ingText(o,k,c.metric,us))}</li>`):'').join('')}</ul>`:
   `<div class="cookstep"><div class="small muted">Step ${n+1} of ${steps.length}${st.s?' · '+esc(st.s):''}</div><p>${esc(text)}</p>${stepTimers(text).map(x=>`<button class="btn" data-act="tstart" data-s="${x.sec}" data-l="${esc('Step '+(n+1)+' · '+x.label)}">⏱ Start ${esc(x.label)} timer</button>`).join(' ')}</div>`}
-  <div class="cooknav"><button class="btn" data-act="cookstep" data-d="-1" ${n<=0?'disabled':''}>← Back</button><button class="btn pri" data-act="cookstep" data-d="1" ${n>=steps.length-1?'disabled':''}>Next →</button></div>`}
+  <div class="cooknav"><button class="btn" data-act="cookstep" data-d="-1" ${n<=0?'disabled':''}>← Back</button>${n>=steps.length-1?`<button class="btn pri" data-kp="cookfin">Finished · Cooked it</button>`:`<button class="btn pri" data-act="cookstep" data-d="1">Next →</button>`}</div>`}
 function timersHTML(){const t=Date.now();return timers.length?`<div class="timers">${timers.map(x=>{const left=(x.end-t)/1000;return `<div class="timer ${left<=0?'ring':''}"><span>${esc(x.label)}</span><b>${left<=0?'Done!':mmss(left)}</b><button class="lnk" data-act="tstop" data-id="${x.id}">${left<=0?'OK':'Stop'}</button></div>`}).join('')}</div>`:''}
 function openCook(id){const r=S.recipes[id];if(!r)return;view.cook={id,n:0,serves:view.sheet&&view.sheet.serves||r.serves||0,metric:!(view.sheet&&view.sheet.orig),showIng:false};
   let el=$('#cook');if(!el){el=document.createElement('div');el.id='cook';el.className='cook';document.body.appendChild(el)}el.innerHTML=cookHTML();wakeOn();
@@ -1395,13 +1406,14 @@ function vPlan(){const m=curWeek(),t=today();const days=[...Array(7)].map((_,i)=
   const planned=days.some(d=>SLOTS.some(([s])=>mealsOn(d,s).some(x=>x.rid)));
   return `<div class="wkbar"><button class="btn sm" data-kp="wk" data-d="-1" aria-label="Previous week">‹</button><div class="wkl"><b>${esc(weekLbl(m))}</b>${view.pwk?`<button class="linkbtn small" data-kp="wk" data-d="0">Back to this week</button>`:'<span class="small muted">This week</span>'}</div><button class="btn sm" data-kp="wk" data-d="1" aria-label="Next week">›</button></div>
   <div class="pdays">${days.map(d=>`<div class="pday${d===t?' today':''}${d<t?' past':''}"><div class="pdh">${d===t?'Today · ':''}${esc(dayLbl(d))}</div>
-    ${SLOTS.map(([s,l])=>{const ms=mealsOn(d,s);return `<div class="pslot"><span class="pl small muted">${l}</span><div class="pdishes">${ms.map(x=>`<span class="dish${x.rid?'':' txt'}">${x.rid?`<button class="dn" data-kp="dopen" data-id="${esc(x.rid)}">${esc(mealTitle(x))}</button>`:`<span class="dn">${esc(mealTitle(x))}</span>`}${x.serves?`<span class="small muted">×${x.serves}</span>`:''}<button class="dx" data-kp="ddel" data-id="${esc(x.id)}" aria-label="Remove ${esc(mealTitle(x))}">×</button></span>`).join('')}<button class="padd" data-kp="mpick" data-d="${d}" data-s="${s}" aria-label="Add to ${l.toLowerCase()} on ${esc(dayLbl(d))}">+ Add</button></div></div>`}).join('')}</div>`).join('')}</div>
+    ${SLOTS.map(([s,l])=>{const ms=mealsOn(d,s);return `<div class="pslot"><span class="pl small muted">${l}</span><div class="pdishes">${ms.map(x=>`<span class="dish${x.rid?'':' txt'}">${x.rid||x.lo?`<button class="dn" data-kp="dopen" data-id="${esc(x.rid||x.lo)}">${esc(mealTitle(x))}</button>`:`<span class="dn">${esc(mealTitle(x))}</span>`}${x.cooked?'<span class="small muted" aria-label="cooked">✓</span>':''}${x.serves?`<span class="small muted">×${x.serves}</span>`:''}<button class="dx" data-kp="ddel" data-id="${esc(x.id)}" aria-label="Remove ${esc(mealTitle(x))}">×</button></span>`).join('')}<button class="padd" data-kp="mpick" data-d="${d}" data-s="${s}" aria-label="Add to ${l.toLowerCase()} on ${esc(dayLbl(d))}">+ Add</button></div></div>`}).join('')}</div>`).join('')}</div>
   <section class="panel"><h3>Shopping for this week</h3><p class="small muted">Adds the ingredients for every planned recipe from ${m<t&&addD(m,6)>=t?'today':'this week'} on, sorted by aisle. Things in your cupboard staples are listed separately for you to check.</p>
     <button class="btn pri" data-kp="mklist" ${planned?'':'disabled'}>Add to shopping list</button></section>`}
 
 function mpickSheet(){const s=view.sheet;const ms=mealsOn(s.d,s.slot);const q=norm(s.q||'');const sl=(SLOTS.find(x=>x[0]===s.slot)||[])[1];
   return `<div class="sh-top"><span></span><span class="small muted">${esc(sl)} · ${esc(dayLbl(s.d))}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${ms.length?`<div class="chiplbl small muted">In this meal</div><div class="pdishes">${ms.map(x=>`<span class="dish${x.rid?'':' txt'}"><span class="dn">${esc(mealTitle(x))}</span>${x.serves?`<span class="small muted">×${x.serves}</span>`:''}<button class="dx" data-kp="ddel" data-id="${esc(x.id)}" aria-label="Remove">×</button></span>`).join('')}</div>`:''}
+  ${leftoverHTML(s.lo)}
   <div class="servrow"><span class="small muted">Cooking for</span><button class="btn sm" data-kp="pserv" data-d="-1" aria-label="Fewer">−</button><b>${s.serves?s.serves:'as recipe'}</b><button class="btn sm" data-kp="pserv" data-d="1" aria-label="More">+</button></div>
   <input type="search" id="mpq" placeholder="Search your recipes" value="${esc(s.q||'')}" autocomplete="off" class="wide">
   <div class="chips"><button class="chip" aria-pressed="${!s.ty}" data-kp="pty" data-t="">All</button>${RTYPES.filter(([k])=>recipes().some(r=>r.rtype===k)).map(([k,l])=>`<button class="chip" aria-pressed="${s.ty===k}" data-kp="pty" data-t="${k}">${l}</button>`).join('')}</div>
@@ -1419,7 +1431,7 @@ function mpickList(){const s=view.sheet;const w=norm(s.q||'').split(' ').filter(
 
 function toPlanSheet(){const s=view.sheet,r=S.recipes[s.rid];const t=today();const days=[...Array(14)].map((_,i)=>addD(t,i));
   return `<div class="sh-top"><button class="btn sm" data-act="ropen" data-id="${esc(s.rid)}">← Back</button><span class="small muted">Add to plan</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <h3>${esc(r?r.title:'')}</h3><div class="list">${days.map(d=>`<div class="li"><span class="grow">${d===t?'<b>Today</b> · ':''}${esc(dayLbl(d))}<span class="meta" style="display:block">${esc(SLOTS.map(([sl,l])=>{const ms=mealsOn(d,sl);return ms.length?l+': '+ms.map(mealTitle).join(', '):''}).filter(Boolean).join(' · '))}</span></span>${SLOTS.map(([sl,l])=>`<button class="btn sm" data-kp="toplanadd" data-d="${d}" data-s="${sl}">${l}</button>`).join('')}</div>`).join('')}</div>`}
+  <h3>${esc(r?r.title:'')}</h3>${leftoverHTML(s.lo)}<div class="servrow"><span class="small muted">Cooking for</span><button class="btn sm" data-kp="tpserv" data-d="-1" aria-label="Fewer">−</button><b>${cfg.kserves?cfg.kserves:'as recipe'}</b><button class="btn sm" data-kp="tpserv" data-d="1" aria-label="More">+</button></div><div class="list">${days.map(d=>`<div class="li"><span class="grow">${d===t?'<b>Today</b> · ':''}${esc(dayLbl(d))}<span class="meta" style="display:block">${esc(SLOTS.map(([sl,l])=>{const ms=mealsOn(d,sl);return ms.length?l+': '+ms.map(mealTitle).join(', '):''}).filter(Boolean).join(' · '))}</span></span>${SLOTS.map(([sl,l])=>`<button class="btn sm" data-kp="toplanadd" data-d="${d}" data-s="${sl}">${l}</button>`).join('')}</div>`).join('')}</div>`}
 
 /* ---------- shopping list ---------- */
 function fmtAmt(n,u){if(u==='g'&&n>=1000)return (Math.round(n/50)*50/1000)+'kg';if(u==='ml'&&n>=1000)return (Math.round(n/50)*50/1000)+'l';const v=u==='g'||u==='ml'?fmtQ(n,u).trim():fmtQ(n,u);return v+(u?(u==='g'||u==='ml'?'':' ')+u:'')}
@@ -1484,14 +1496,15 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'wk':view.pwk=b.dataset.d==='0'?0:(view.pwk||0)+ +b.dataset.d;renderAll();break;
   case'mpick':openSheet({kind:'mpick',d:b.dataset.d,slot:b.dataset.s,serves:cfg.kserves||0,q:'',ty:null});$('#sheet').scrollTop=0;break;
   case'pserv':{const v=Math.max(0,(s.serves||0)+ +b.dataset.d);s.serves=v;cfg.kserves=v;ls.set('shelf.cfg',cfg);renderSheet();break}
+  case'tpserv':cfg.kserves=Math.max(0,(cfg.kserves||0)+ +b.dataset.d);ls.set('shelf.cfg',cfg);renderSheet();break;
   case'pty':s.ty=b.dataset.t||null;renderSheet();break;
-  case'madd':{const r=S.recipes[id];if(!r)break;put('meals',{id:uid(),d:s.d,slot:s.slot,rid:id,serves:s.serves||0},true);persist();renderSheet();kRefresh();toast(r.title+' added');break}
+  case'madd':{const r=S.recipes[id];if(!r)break;put('meals',{id:uid(),d:s.d,slot:s.slot,rid:id,serves:s.serves||0},true);persist();s.lo=leftoverOffer(id,s.d,s.slot,s.serves||0);renderSheet();kRefresh();toast(r.title+' added');break}
   case'mquick':put('meals',{id:uid(),d:s.d,slot:s.slot,text:b.dataset.t},true);persist();renderSheet();kRefresh();break;
   case'ddel':{const m=S.meals[id];if(m){delete S.meals[id];S.del[id]=now();persist();if(s&&s.kind==='mpick')renderSheet();kRefresh()}break}
   case'dopen':openSheet({kind:'recipe',id});$('#sheet').scrollTop=0;break;
   case'mklist':makeList();break;
   case'toplan':openSheet({kind:'toplan',rid:id});$('#sheet').scrollTop=0;break;
-  case'toplanadd':{const r=S.recipes[s.rid];put('meals',{id:uid(),d:b.dataset.d,slot:b.dataset.s,rid:s.rid,serves:cfg.kserves||0},true);persist();renderSheet();kRefresh();toast(`${r?r.title:'Recipe'} added to ${b.dataset.s} on ${dayLbl(b.dataset.d)}`);break}
+  case'toplanadd':{const r=S.recipes[s.rid];put('meals',{id:uid(),d:b.dataset.d,slot:b.dataset.s,rid:s.rid,serves:cfg.kserves||0},true);persist();s.lo=leftoverOffer(s.rid,b.dataset.d,b.dataset.s,cfg.kserves||0);renderSheet();kRefresh();toast(`${r?r.title:'Recipe'} added to ${b.dataset.s} on ${dayLbl(b.dataset.d)}`);break}
   case'sdone':{const x=S.shop[id];if(x){x.done=!x.done;put('shop',x,true);persist();kRefresh()}break}
   case'sedit':openSheet({kind:'shopedit',id});break;
   case'sdel':{if(S.shop[id]){delete S.shop[id];S.del[id]=now();persist()}closeSheet();break}
@@ -1504,16 +1517,75 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'stlow':{const x=S.staples[id];if(x){addShop(x.name,x.aisle&&x.aisle!=='other'?x.aisle:null);persist();view.stOpen=1;kRefresh();toast(x.name+' added to the list')}break}
   }});
 function addStaple(name){const n=prettyName(name)||String(name).trim();if(!n)return;const key=shopKey(n);S.staples=S.staples||{};if(Object.values(S.staples).some(x=>x.key===key))return;put('staples',{id:uid(),name:n,key,aisle:guessAisle(n)},true);persist()}
-document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!f.dataset.kpf)return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f),k=f.dataset.kpf,s=view.sheet;
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['shopadd','stapleadd','mtext','shopedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f),k=f.dataset.kpf,s=view.sheet;
   if(k==='shopadd'){const v=String(d.get('t')||'');if(v.trim()){addShop(v,f.dataset.aisle||null);persist();const inp=f.querySelector('input');const keep=document.activeElement===inp;const idx=[...document.querySelectorAll('form[data-kpf=shopadd]')].indexOf(f);kRefresh();const nf=document.querySelectorAll('form[data-kpf=shopadd]')[idx];const ni=nf&&nf.querySelector('input');if(ni){ni.value='';if(keep)ni.focus()}}return}
   if(k==='stapleadd'){addStaple(d.get('t'));view.stOpen=1;kRefresh();const ni=$('form[data-kpf=stapleadd] input');if(ni){ni.value='';ni.focus()}return}
-  if(k==='mtext'){const v=String(d.get('t')||'').trim();if(v){put('meals',{id:uid(),d:s.d,slot:s.slot,text:v},true);persist();renderSheet();kRefresh()}return}
+  if(k==='mtext'){const v=String(d.get('t')||'').trim();if(v){put('meals',{id:uid(),d:s.d,slot:s.slot,text:v},true);persist();if(document.activeElement)document.activeElement.blur();renderSheet();kRefresh()}return}
   if(k==='shopedit'){const x=S.shop[s.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name,aisle=String(d.get('aisle')||x.aisle);
     if(aisle!==x.aisle&&aisle!=='check'){const key=shopKey(name);put('aislemap',{id:'a:'+key,aisle},true)}
     Object.assign(x,{name,key:shopKey(name),q:String(d.get('q')||'').trim(),aisle});put('shop',x,true);persist();closeSheet();return}
 },true);
 document.addEventListener('input',e=>{if(e.target.id==='mpq'&&view.sheet&&view.sheet.kind==='mpick'){view.sheet.q=e.target.value;const l=$('#mplist');if(l)l.innerHTML=mpickList()}});
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('staples'))view.stOpen=e.target.open?1:0},true);
+
+/* ===== cooked log, prep reminders, leftovers, today on Home ===== */
+const lastCooked=r=>{const c=(r.cooked||[]).map(x=>x.d).sort();return c.length?c[c.length-1]:''};
+function markCooked(rid,mealId,d){const r=S.recipes[rid];if(!r)return null;const e={id:uid(),d:d||today()};r.cooked=[...(r.cooked||[]),e];put('recipes',r,true);
+  const m=mealId&&S.meals[mealId];if(m){m.cooked=1;put('meals',m,true)}persist();return e}
+function unCook(rid,eid,mealId){const r=S.recipes[rid];if(r){r.cooked=(r.cooked||[]).filter(x=>x.id!==eid);put('recipes',r,true)}const m=mealId&&S.meals[mealId];if(m){m.cooked=0;put('meals',m,true)}persist()}
+function cookedLine(r){const c=r.cooked||[];if(!c.length)return '';const l=lastCooked(r);return `Made ${c.length===1?'once':c.length+' times'} · last ${ago(l)}`}
+function cookLogHTML(r){const s=view.sheet;const c=[...(r.cooked||[])].sort((a,b)=>b.d.localeCompare(a.d));
+  return `<section class="rsec"><h3>Cook log${c.length?` <small>${c.length}</small>`:''}</h3>
+  ${s.noteFor?`<form data-kpf="cooknote" class="form"><label class="f" style="flex-basis:100%">How did it go? <span class="small muted">optional, e.g. needed more salt</span><input type="text" name="n" autocomplete="off" enterkeyhint="done"></label><button class="btn pri">Save note</button><button type="button" class="btn" data-kp="notenot">Skip</button></form>`:''}
+  ${c.length?`<div class="list">${c.slice(0,12).map(x=>`<div class="li"><span class="grow">${esc(fmtDate(x.d))}${x.n?`<span class="meta" style="display:block">${esc(x.n)}</span>`:''}</span><button class="x" data-kp="cookdel" data-id="${esc(x.id)}" aria-label="Remove this entry">×</button></div>`).join('')}</div>`:'<p class="small muted">Tap <b>Cooked it</b> when you make this, to keep track of when you last had it.</p>'}</section>`}
+
+/* steps that need doing ahead: soaking, marinating, defrosting, chilling */
+function prepNeeds(r){const out=[],seen=new Set();
+  for(const st of r.steps||[]){if(!st||!st.t)continue;for(const x of st.t.split(/(?<=[.!?])\s+/)){
+    const night=/\b(overnight|the night before|the day before|a day ahead|day in advance|24 hours|at least (?:1[2-9]|2\d) hours)\b/i.test(x);
+    const soak=/\b(soak|defrost|thaw)/i.test(x);const h=/(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*(?:hours?|hrs?)\b/i.exec(x);const hrs=h?+h[1]:0;
+    const wait=/\b(marinat|brine|chill|refrigerat|fridge|prove|rise|set|soak|steep|infuse|cure)/i.test(x);
+    let when=null;if(night||(soak&&!hrs))when='before';else if(wait&&hrs>=2)when=hrs>=10?'before':'same';
+    if(when){const t=x.trim().replace(/\s+/g,' ');const k=t.toLowerCase();if(!seen.has(k)){seen.add(k);out.push({when,t:t.length>120?t.slice(0,117)+'…':t,hrs})}}}}
+  return out}
+function prepFor(day){const out=[],t2=addD(day,1);
+  for(const m of Object.values(S.meals||{})){if(!m.rid)continue;const r=S.recipes[m.rid];if(!r)continue;const sl=(SLOTS.find(x=>x[0]===m.slot)||[])[1]||'';
+    for(const p of prepNeeds(r)){if(p.when==='before'&&m.d===t2)out.push({t:p.t,r,rid:m.rid,lbl:`for tomorrow’s ${sl.toLowerCase()}`,when:'Tonight'});
+      if(p.when==='same'&&m.d===day)out.push({t:p.t,r,rid:m.rid,lbl:`for ${sl.toLowerCase()}${p.hrs?` · allow ${p.hrs}+ hours`:''}`,when:'Today'})}}
+  return out}
+
+/* today's food on Home */
+function homeKitchen(){const t=today();const ms=SLOTS.map(([s,l])=>[l,mealsOn(t,s)]).filter(([,xs])=>xs.length);const pr=prepFor(t);
+  if(!ms.length&&!pr.length)return '';
+  return `<section><h3>Today’s food <a class="small" href="#kitchen" data-kp="ktabgo" data-t="plan" style="margin-left:auto;font-family:Inter,sans-serif">Plan</a></h3><div class="list">
+  ${ms.map(([l,xs])=>xs.map((x,i)=>{const id=x.rid||x.lo;return `<div class="li"><span class="hk-l small muted">${i?'':l}</span><span class="grow">${id?`<button class="linkish" data-kp="dopen" data-id="${esc(id)}">${esc(mealTitle(x))}</button>`:esc(mealTitle(x))}</span>${x.rid?(x.cooked?`<button class="btn sm on" data-kp="uncookm" data-id="${esc(x.id)}" aria-pressed="true">Cooked ✓</button>`:`<button class="btn sm" data-kp="cookm" data-id="${esc(x.id)}">Cooked it</button>`):''}</div>`}).join('')).join('')}
+  ${pr.map(p=>`<div class="li prep"><span class="hk-l small muted">${p.when}</span><span class="grow">${esc(p.t)}<span class="meta" style="display:block"><button class="linkish" data-kp="dopen" data-id="${esc(p.rid)}">${esc(p.r.title)}</button> · ${esc(p.lbl)}</span></span></div>`).join('')}
+  </div></section>`}
+function widgetKitchen(){const t=today(),t1=addD(t,1);const rows=[];
+  for(const d of [t,t1])for(const [s,l] of SLOTS)for(const x of mealsOn(d,s))rows.push({d,l,t:mealTitle(x)});
+  const pr=[...prepFor(t).map(p=>({d:t,t:p.t,f:p.r.title})),...prepFor(t1).map(p=>({d:t1,t:p.t,f:p.r.title}))];return {ki:rows,kp:pr}}
+
+/* leftovers: when a recipe makes more than you're cooking for */
+function nextSlots(d,slot,n){const out=[];let cd=d,cs=slot;for(let i=0;i<n;i++){if(cs==='lunch')cs='dinner';else{cs='lunch';cd=addD(cd,1)}out.push([cd,cs])}return out}
+function leftoverOffer(rid,d,slot,serves){const r=S.recipes[rid];if(!r||!r.serves||!serves||serves>=r.serves)return null;return {rid,d,slot,n:r.serves-serves,each:serves}}
+function leftoverHTML(lo){if(!lo)return '';const r=S.recipes[lo.rid];if(!r)return '';
+  return `<div class="panel lo"><p><b>${esc(r.title)}</b> makes ${r.serves} and you’re cooking for ${lo.each}. Plan the ${lo.n} leftover portion${lo.n===1?'':'s'}?</p>
+  <div class="chips">${nextSlots(lo.d,lo.slot,4).map(([d,s])=>`<button class="chip" data-kp="loadd" data-d="${d}" data-s="${s}">${esc(dayLbl(d).split(' ')[0])} ${s}</button>`).join('')}<button class="chip" data-kp="lono">No thanks</button></div></div>`}
+
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp,id=b.dataset.id,s=view.sheet;
+  switch(a){
+  case'ktabgo':view.ktab=b.dataset.t;if(location.hash!=='#kitchen')location.hash='kitchen';else renderAll();break;
+  case'rcooked':{const e2=markCooked(id);if(e2){s.noteFor=e2.id;renderSheet();const i=$('form[data-kpf=cooknote] input');if(i)i.scrollIntoView({block:'center'});toast('Logged as cooked today',()=>{unCook(id,e2.id);s.noteFor=null;renderSheet();kRefresh()})}break}
+  case'notenot':s.noteFor=null;renderSheet();break;
+  case'cookdel':{const r=S.recipes[s.id];if(r){r.cooked=(r.cooked||[]).filter(x=>x.id!==id);put('recipes',r,true);persist();renderSheet()}break}
+  case'cookm':{const m=S.meals[id];if(m){const e2=markCooked(m.rid,m.id,m.d);renderAll();toast('Nice. '+mealTitle(m)+' logged',()=>{unCook(m.rid,e2.id,m.id);renderAll()})}break}
+  case'uncookm':{const m=S.meals[id];const r=m&&S.recipes[m.rid];if(m&&r){const e2=[...(r.cooked||[])].reverse().find(x=>x.d===m.d);unCook(m.rid,e2&&e2.id,m.id);renderAll()}break}
+  case'cookfin':{const c=view.cook;if(!c)break;const id2=c.id;const tm=Object.values(S.meals||{}).find(m=>m.rid===id2&&m.d===today()&&!m.cooked);const e2=markCooked(id2,tm&&tm.id);closeCook();openSheet({kind:'recipe',id:id2,noteFor:e2&&e2.id});const i=$('form[data-kpf=cooknote] input');if(i)i.scrollIntoView({block:'center'});break}
+  case'loadd':{const lo=s&&s.lo;const r=lo&&S.recipes[lo.rid];if(!r)break;const take=Math.min(lo.each,lo.n);put('meals',{id:uid(),d:b.dataset.d,slot:b.dataset.s,text:'Leftovers: '+r.title,lo:lo.rid,serves:take},true);persist();lo.n-=take;lo.d=b.dataset.d;lo.slot=b.dataset.s;if(lo.n<=0)s.lo=null;renderSheet();kRefresh();toast('Leftovers planned');break}
+  case'lono':s.lo=null;renderSheet();break;
+  }});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset.kpf!=='cooknote')return;e.preventDefault();e.stopImmediatePropagation();const s=view.sheet,r=S.recipes[s.id];const n=String(new FormData(f).get('n')||'').trim();
+  if(r&&n){const x=(r.cooked||[]).find(c=>c.id===s.noteFor);if(x){x.n=n;put('recipes',r,true);persist()}}s.noteFor=null;if(document.activeElement)document.activeElement.blur();renderSheet();toast(n?'Note saved':'Logged')},true);
 function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
   let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
   const gname=id=>S.groups[id]&&S.groups[id].name;
