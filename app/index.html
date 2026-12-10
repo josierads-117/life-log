@@ -157,6 +157,15 @@ h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-
 .tixicon::before{content:'';position:absolute;inset:-9px}
 .tixicon svg{width:16px;height:16px;display:block}
 a.btn{text-decoration:none}
+.rsec{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
+.rsec>h3{margin:0 0 10px;font-size:22px}.rsec>h3 small{font:400 14px Inter,system-ui,sans-serif;color:var(--mute);margin-left:6px}
+.rsec .ings li:first-child{border-top:0}
+.radd{display:grid;gap:14px}.radd .panel h3{margin:0 0 10px}.radd .panel p{margin:0 0 10px}
+.rbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+#recipeform{row-gap:14px}
+.rpic>span{font-size:14px;color:var(--mute)}.rpicrow{display:flex;gap:12px;align-items:center;margin-top:6px}.rpicrow img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
+.msec{margin:14px 0 8px;font-size:16px}.rsec>h3+.msec{margin-top:4px}
+.chiplbl{margin:0 0 6px}
 .rhero{width:100%;max-height:260px;object-fit:cover;border-radius:12px;display:block}
 .rbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .stepper{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:3px}
@@ -835,7 +844,7 @@ function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx
 function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
 const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',first:'Original release, oldest first',firstNew:'Original release, newest first',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
 function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
-view.sort=ls.get('lifelog.sort',{});if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
+view.sort=ls.get('lifelog.sort',{});view.ksort=ls.get('lifelog.ksort','new');if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
 const firstKey=i=>i.first||(yearOf(i)?String(yearOf(i)):'~');
@@ -1035,7 +1044,7 @@ function parseIng(line){let raw=String(line||'').replace(/\s+/g,' ').trim().repl
   let m=new RegExp('^('+Q_RE+')(?:\\s*(?:-|–|to)\\s*('+Q_RE+'))?').exec(s);
   if(m){o.q=numOf(m[1]);if(m[2])o.q2=numOf(m[2]);s=s.slice(m[0].replace(/\s+$/,'').length)}
   /* "2 x 400g tins" → 2 tins of "400g …" stays readable */
-  const x=/^\s*x\s*/i.exec(s);if(x&&o.q!=null){s=s.slice(x[0].length)}
+  const x=/^\s*[x×]\s*/i.exec(s);if(x&&o.q!=null){s=s.slice(x[0].length);o.x=1}
   else{const um=/^\s*(fl\.?\s*oz|fluid ounces?|[a-zA-Z]+\.?)(?![a-zA-Z])/.exec(s);
     if(um){const w=um[1].replace(/\.$/,'').toLowerCase().replace(/\s+/g,' ');const u=UNIT_OF[w]||UNIT_OF[w.replace(/ /g,'')];
       const glued=um.index===0&&s[0]!==' ';if(u&&(o.q!=null||!['t','c','in'].includes(w))&&(!glued||GLUED.has(u))&&!(u==='l'&&!glued&&o.q==null)){if(!['t','T','c','in'].includes(um[1])||o.q!=null){o.u=u;s=s.slice(um[0].length)}}}}
@@ -1061,7 +1070,7 @@ function fmtQ(n,u){if(n==null)return '';if(['g','ml'].includes(u)){if(n>=1000&&u
 function unitShow(u,n,q){if(!u)return '';if(u==='g'&&n>=1000)return 'kg';const s=UNIT_SHOW[u];return Array.isArray(s)?s[(q!=null&&q>1)?1:0]:s}
 function ingText(o,k,metric,us){if(!o)return '';if(o.h)return o.h;let x={...o};if(k&&k!==1&&x.q!=null)x={...x,q:x.q*k,q2:x.q2!=null?x.q2*k:null};if(metric)x=toMetric(x,us);if(x.q!=null&&x.u==='l'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'ml'};if(x.q!=null&&x.u==='kg'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'g'};
   if(x.q==null)return o.raw||x.item;const u=x.u,q=fmtQ(x.q,u)+(x.q2!=null?'–'+fmtQ(x.q2,u):'');const us_=unitShow(u,x.q,x.q2!=null?x.q2:x.q);
-  return `${q}${us_?(GLUED.has(u)||u==='g'?'':' ')+us_:''} ${x.item}${x.note?', '+x.note:''}`.replace(/ \s?kg/,'kg').replace(/\s+/g,' ').trim()}
+  return `${q}${x.x&&!u?' ×':''}${us_?(GLUED.has(u)||u==='g'?'':' ')+us_:''} ${x.item}${x.note?', '+x.note:''}`.replace(/ \s?kg/,'kg').replace(/\s+/g,' ').trim()}
 /* oven temperatures and tin sizes in the method */
 const GAS=[[140,1],[150,2],[170,3],[180,4],[190,5],[200,6],[220,7],[230,8],[240,9]];
 const gasOf=c=>GAS.reduce((a,b)=>Math.abs(b[0]-c)<Math.abs(a[0]-c)?b:a)[1];
@@ -1088,8 +1097,8 @@ function parseRecipeText(text){const lines=String(text||'').replace(/\r/g,'').sp
       const p=parseIng(l);if(!inSteps&&(p&&(p.q!=null||p.u)&&l.length<90||l.length<40&&!/[.!]$/.test(l)))ingL.push(l);else{inSteps=true;stepL.push(l)}}}
   out.ings=ingL.filter(Boolean).map(parseIng).filter(Boolean);
   /* OCR breaks steps across lines: join until a new number or full stop */
-  const steps=[];for(const l of stepL){if(!l)continue;const numbered=/^(?:step\s*)?\d{1,2}[.)]?\s+/i.test(l);const clean=l.replace(/^(?:step\s*)?\d{1,2}[.):]?\s+/i,'');
-    if(!numbered&&steps.length&&!/[.!?]$/.test(steps[steps.length-1].t))steps[steps.length-1].t+=' '+clean;else steps.push({t:clean})}
+  const steps=[];for(const l of stepL){if(!l)continue;if(/:$/.test(l)&&l.length<50&&!/^\d/.test(l)){steps.push({h:l.replace(/:$/,'')});continue}const numbered=/^(?:step\s*)?\d{1,2}[.)]?\s+/i.test(l);const clean=l.replace(/^(?:step\s*)?\d{1,2}[.):]?\s+/i,'');
+    if(!numbered&&steps.length&&steps[steps.length-1].t&&!/[.!?]$/.test(steps[steps.length-1].t))steps[steps.length-1].t+=' '+clean;else steps.push({t:clean})}
   out.steps=steps;return out}
 /* ---------- substitutions ---------- */
 const SWAPS=[[/buttermilk/,['Milk with 1 tbsp lemon juice or white vinegar per 250ml, left for 5 minutes','Natural yoghurt loosened with a little milk']],
@@ -1118,23 +1127,30 @@ function swapsFor(o){if(!o||o.h)return {built:[],mine:[]};const it=(o.item||o.ra
 const recipes=()=>Object.values(S.recipes||{});
 const fmtMins=m=>!m?'':m<60?m+' min':Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':'');
 const recTime=r=>r.total||((r.prep||0)+(r.cook||0));
-function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
-function kitchenList(q,tag){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();
-  if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(w.length)rs=rs.filter(r=>{const n=norm([r.title,(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
-  rs.sort((a,b)=>(b.cookedAt||b.added||0)-(a.cookedAt||a.added||0));
+const CUISINES=['British','Irish','French','Italian','Spanish','Portuguese','Greek','Turkish','Middle Eastern','Lebanese','Moroccan','North African','West African','Ethiopian','Indian','Sri Lankan','Pakistani','Nepalese','Chinese','Japanese','Korean','Thai','Vietnamese','Malaysian','Indonesian','Filipino','Mexican','Caribbean','American','Brazilian','Peruvian','Argentinian','German','Scandinavian','Eastern European','Polish','Persian','Jewish','Fusion'];
+const cap=s=>String(s||'').trim().replace(/\b\w/g,c=>c.toUpperCase());
+function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
+function kitchenList(q,tag,cu){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();
+  if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(cu)rs=rs.filter(r=>r.cuisine===cu);if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
+  const ks=view.ksort||'new';
+  if(ks==='az')rs.sort((a,b)=>sortTitle(a.title||'').localeCompare(sortTitle(b.title||''),'en',{sensitivity:'base'}));
+  else if(ks==='quick')rs.sort((a,b)=>(recTime(a)||1e9)-(recTime(b)||1e9)||sortTitle(a.title||'').localeCompare(sortTitle(b.title||'')));
+  else rs.sort((a,b)=>(b.cookedAt||b.added||0)-(a.cookedAt||a.added||0));
   return rs.length?`<div class="grid">${rs.map(recipeCard).join('')}</div>`:`<div class="empty">${recipes().length?'No recipes match that.':'No recipes yet. Tap <b>+ Recipe</b> to add one from a link, a photo or by typing.'}</div>`}
-function vKitchen(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();
+function vKitchen(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();const cus=[...new Set(recipes().map(r=>r.cuisine).filter(Boolean))].sort();
   return `<div class="head"><h1>Kitchen</h1></div>
-  <section><h3>Recipes <small>${recipes().length}</small></h3>
+  <section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">Recipes <small>${recipes().length}</small></h3>
+    <select id="ksort" class="sortsel" aria-label="Sort recipes"><option value="new" ${(view.ksort||'new')==='new'?'selected':''}>Newest first</option><option value="az" ${view.ksort==='az'?'selected':''}>A–Z</option><option value="quick" ${view.ksort==='quick'?'selected':''}>Quickest first</option></select></div>
   <input type="search" id="kq" placeholder="Search recipes or ingredients" value="${esc(view.kq||'')}" autocomplete="off" style="width:100%;margin-bottom:10px">
-  ${tags.length?`<div class="chips" style="margin-bottom:12px"><button class="chip" aria-pressed="${!view.ktag}" data-act="ktag" data-t="">All</button>${tags.map(t=>`<button class="chip" aria-pressed="${view.ktag===t}" data-act="ktag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
-  <div id="klist">${kitchenList(view.kq,view.ktag)}</div></section>`}
+  ${cus.length?`<div class="chiplbl small muted">Cuisine</div><div class="chips" style="margin-bottom:10px"><button class="chip" aria-pressed="${!view.kcu}" data-act="kcu" data-t="">All</button>${cus.map(t=>`<button class="chip" aria-pressed="${view.kcu===t}" data-act="kcu" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+  ${tags.length?`${cus.length?'<div class="chiplbl small muted">Tags</div>':''}<div class="chips" style="margin-bottom:12px"><button class="chip" aria-pressed="${!view.ktag}" data-act="ktag" data-t="">All</button>${tags.map(t=>`<button class="chip" aria-pressed="${view.ktag===t}" data-act="ktag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+  <div id="klist">${kitchenList(view.kq,view.ktag,view.kcu)}</div></section>`}
 function raddSheet(){const s=view.sheet;const top=`<div class="sh-top"><span></span><span class="small muted">Add a recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>`;
   if(s.busy)return top+`<p>${esc(s.busy)}</p><div class="pbar"><i style="width:${Math.round((s.pct||0)*100)}%"></i></div>`;
   return top+`${s.err?`<p class="over small">${esc(s.err)}</p>`:''}
-  <section class="panel"><h3>From a web link</h3><form id="rlink" class="form"><input type="url" name="u" placeholder="https://www.bbcgoodfood.com/recipes/…" required style="flex:1 1 100%" autocomplete="off"><button class="btn pri">Get recipe</button></form>${igdbBase()?'':'<p class="small muted">Needs your Cloudflare worker (Setup → Games) with the updated worker code.</p>'}</section>
+  <div class="radd"><section class="panel"><h3>From a web link</h3><form id="rlink" class="form"><input type="url" name="u" placeholder="https://www.bbcgoodfood.com/recipes/…" required style="flex:1 1 100%" autocomplete="off"><button class="btn pri">Get recipe</button></form>${igdbBase()?'':'<p class="small muted">Needs your Cloudflare worker (Setup → Games) with the updated worker code.</p>'}</section>
   <section class="panel"><h3>From a photo</h3><p class="small muted">A cookbook page, a card or a screenshot. The text is read on your phone, so check it on the next screen.</p><label class="btn">Take or choose a photo<input type="file" accept="image/*" data-rphoto hidden></label></section>
-  <section class="panel"><h3>Type or paste</h3><form id="rpaste" style="display:grid;gap:8px"><textarea name="t" rows="6" placeholder="Paste the whole recipe, or just start typing. Ingredients first, then the method."></textarea><button class="btn">Next</button></form></section>`}
+  <section class="panel"><h3>Type or paste</h3><form id="rpaste" style="display:grid;gap:8px"><textarea name="t" rows="6" placeholder="Paste the whole recipe, or just start typing. Ingredients first, then the method."></textarea><button class="btn">Next</button></form></section></div>`}
 function reditSheet(){const s=view.sheet,d=s.draft||{};const ingTxt=(d.ings||[]).map(o=>o?(o.h?o.h+':':o.raw||ingText(o)):'').join('\n');const stepTxt=(d.steps||[]).map(x=>x.h?x.h+':':x.t).join('\n');
   return `<div class="sh-top">${s.id?`<button class="btn sm" data-act="ropen" data-id="${esc(s.id)}">← Back</button>`:'<span></span>'}<span class="small muted">${s.id?'Edit recipe':'Check and save'}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form id="recipeform" class="form">
@@ -1143,9 +1159,11 @@ function reditSheet(){const s=view.sheet,d=s.draft||{};const ingTxt=(d.ings||[])
   <label class="f">Prep (min)<input type="number" name="prep" min="0" inputmode="numeric" value="${d.prep||''}"></label>
   <label class="f">Cook (min)<input type="number" name="cook" min="0" inputmode="numeric" value="${d.cook||''}"></label>
   <label class="f" style="flex-basis:100%">Ingredients <span class="small muted">one per line; end a line with “:” for a heading like “For the sauce:”</span><textarea name="ings" rows="${Math.min(16,Math.max(6,(d.ings||[]).length+1))}">${esc(ingTxt)}</textarea></label>
-  <label class="f" style="flex-basis:100%">Method <span class="small muted">one step per line</span><textarea name="steps" rows="${Math.min(16,Math.max(6,(d.steps||[]).length*2))}">${esc(stepTxt)}</textarea></label>
+  <label class="f" style="flex-basis:100%">Method <span class="small muted">one step per line; end a line with “:” for a section like “For the sauce:”</span><textarea name="steps" rows="${Math.min(16,Math.max(6,(d.steps||[]).length*2))}">${esc(stepTxt)}</textarea></label>
+  <label class="f" style="flex-basis:100%">Cuisine<input type="text" name="cuisine" list="cuisines" value="${esc(d.cuisine||'')}" placeholder="e.g. Italian" autocomplete="off"></label><datalist id="cuisines">${[...new Set([...recipes().map(r=>r.cuisine).filter(Boolean),...CUISINES])].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <label class="f" style="flex-basis:100%">Tags <span class="small muted">comma separated, e.g. pasta, quick, freezer</span><input type="text" name="tags" value="${esc((d.tags||[]).join(', '))}"></label>
-  <label class="f" style="flex-basis:100%">Picture link<input type="url" name="img" value="${esc(d.img&&!/^data:/.test(d.img)?d.img:'')}" placeholder="${d.img&&/^data:/.test(d.img)?'Using your photo':'Optional'}"></label>
+  <div class="f rpic" style="flex-basis:100%"><span>Picture</span><div class="rpicrow"><img id="rpicprev" src="${esc(d.img||'')}" alt="" ${d.img?'':'hidden'} referrerpolicy="no-referrer"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn sm">${d.img?'Change photo':'Add your own photo'}<input type="file" accept="image/*" data-rimg hidden></label><button type="button" class="btn sm" data-act="rimgdel" ${d.img?'':'hidden'}>Remove</button></div></div>
+    <input type="url" name="img" value="${esc(d.img&&!/^data:/.test(d.img)?d.img:'')}" placeholder="${d.img&&/^data:/.test(d.img)?'Using your photo':'…or paste a picture link'}" style="margin-top:8px"></div>
   <label class="f" style="flex-basis:100%">Source<input type="url" name="src" value="${esc(d.src||'')}" placeholder="Optional web link"></label>
   <label class="f" style="flex-basis:100%">Notes<textarea name="notes" rows="3">${esc(d.notes||'')}</textarea></label>
   <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Save recipe</button>${s.id?`<button type="button" class="btn danger" data-act="rdel" data-id="${esc(s.id)}">${s.delAsk?'Tap again to delete':'Delete recipe'}</button>`:''}</div></form>`}
@@ -1154,28 +1172,34 @@ function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';cons
   return `<div class="sh-top"><span></span><span class="small muted">Recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${r.img?`<img class="rhero" src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
   <h2 style="margin:8px 0 4px">${esc(r.title)}</h2>
-  <div class="small muted">${esc([r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
+  <div class="small muted">${esc([r.cuisine||'',r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
   <div class="rbar">${r.serves?`<div class="stepper"><button class="btn sm" data-act="rserv" data-d="-1" aria-label="Fewer servings">−</button><span><b>${serves}</b> serving${serves==1?'':'s'}</span><button class="btn sm" data-act="rserv" data-d="1" aria-label="More servings">+</button></div>`:''}
     ${anyConv?`<button class="btn sm" data-act="runits">${metric?'Show as written':'Show in metric'}</button>`:''}<button class="btn sm pri" data-act="rcook">Start cooking</button></div>
-  <h3>Ingredients</h3><ul class="ings">${(r.ings||[]).map((o,n)=>{if(!o)return '';if(o.h)return `<li class="ih">${esc(o.h)}</li>`;const sw=swapsFor(o),has=sw.built.length||sw.mine.length,open=s.swap===n;
+  <section class="rsec"><h3>Ingredients${r.serves?` <small>for ${serves}</small>`:''}</h3><ul class="ings">${(r.ings||[]).map((o,n)=>{if(!o)return '';if(o.h)return `<li class="ih">${esc(o.h)}</li>`;const sw=swapsFor(o),has=sw.built.length||sw.mine.length,open=s.swap===n;
     return `<li><button class="ingb" data-act="rswap" data-n="${n}" aria-expanded="${open}"><span>${esc(ingText(o,k,metric,us))}</span>${has?'<span class="swapdot" title="Has swaps">⇄</span>':''}</button>
       ${open?`<div class="swaps">${sw.mine.map(x=>`<div class="sw mine"><b>Your swap:</b> ${esc(x.swap)} <button class="lnk" data-act="swapdel" data-id="${esc(x.id)}">remove</button></div>`).join('')}${sw.built.map(x=>`<div class="sw">${esc(x)}</div>`).join('')}${!has?'<div class="sw muted">No suggested swaps for this one.</div>':''}
-        <form class="swapadd" data-item="${esc(o.item)}"><input type="text" name="swap" placeholder="Add your own swap for ${esc(o.item)}" autocomplete="off"><button class="btn sm">Save</button></form></div>`:''}</li>`}).join('')}</ul>
-  <h3>Method</h3><ol class="steps">${(r.steps||[]).map(x=>x.h?`<li class="ih">${esc(x.h)}</li>`:`<li>${esc(metric?stepMetric(x.t):x.t)}</li>`).join('')}</ol>
-  ${r.notes?`<h3>Notes</h3><p style="white-space:pre-wrap">${esc(r.notes)}</p>`:''}
-  <div style="display:flex;gap:8px;margin:16px 0"><button class="btn" data-act="redit" data-id="${esc(r.id)}">Edit</button></div>`}
+        <form class="swapadd" data-item="${esc(o.item)}"><input type="text" name="swap" placeholder="Add your own swap for ${esc(o.item)}" autocomplete="off"><button class="btn sm">Save</button></form></div>`:''}</li>`}).join('')}</ul></section>
+  <section class="rsec"><h3>Method</h3>${methodHTML(r.steps||[],metric)}</section>
+  ${r.notes?`<section class="rsec"><h3>Notes</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notes)}</p></section>`:''}
+  <div class="rsec" style="display:flex;gap:8px"><button class="btn" data-act="redit" data-id="${esc(r.id)}">Edit</button></div>`}
+function methodHTML(steps,metric){let out='',n=0,open=false;
+  for(const x of steps){if(x.h){if(open)out+='</ol>';out+=`<h4 class="msec">${esc(x.h)}</h4>`;open=false;continue}
+    if(!open){out+=`<ol class="steps" start="${n+1}">`;open=true}n++;out+=`<li>${esc(metric?stepMetric(x.t):x.t)}</li>`}
+  return out+(open?'</ol>':'')}
+/* which section each step sits in, for cooking mode */
+const stepSections=steps=>{let cur='';return steps.filter(x=>{if(x.h){cur=x.h;return false}x._s=cur;return !!x.t}).map(x=>({t:x.t,s:x._s}))};
 /* ---------- cooking mode ---------- */
 let wake=null,cookTick=null;const timers=[];
 async function wakeOn(){try{wake=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#cook'))wakeOn()});
 function beep(){try{const a=new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<3;i++){const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.3,a.currentTime+i*.45);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+i*.45+.35);o.start(a.currentTime+i*.45);o.stop(a.currentTime+i*.45+.4)}}catch{}try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch{}}
 const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
-function cookHTML(){const c=view.cook,r=S.recipes[c.id];if(!r)return '';const steps=(r.steps||[]).filter(x=>x.t);const n=Math.min(c.n,steps.length-1),st=steps[n]||{t:'No method yet.'};const us=isUS(r),k=r.serves&&c.serves?c.serves/r.serves:1;
+function cookHTML(){const c=view.cook,r=S.recipes[c.id];if(!r)return '';const steps=stepSections((r.steps||[]).map(x=>({...x})));const n=Math.min(c.n,steps.length-1),st=steps[n]||{t:'No method yet.'};const us=isUS(r),k=r.serves&&c.serves?c.serves/r.serves:1;
   const text=c.metric?stepMetric(st.t):st.t;
   return `<div class="cooktop"><button class="btn sm" data-act="cookx">Done</button><span class="small">${esc(r.title)}</span><button class="btn sm" data-act="cooking">${c.showIng?'Hide':'Ingredients'}</button></div>
   <div id="cooktimers">${timersHTML()}</div>
   ${c.showIng?`<ul class="ings big">${(r.ings||[]).map(o=>o?(o.h?`<li class="ih">${esc(o.h)}</li>`:`<li>${esc(ingText(o,k,c.metric,us))}</li>`):'').join('')}</ul>`:
-  `<div class="cookstep"><div class="small muted">Step ${n+1} of ${steps.length}</div><p>${esc(text)}</p>${stepTimers(text).map(x=>`<button class="btn" data-act="tstart" data-s="${x.sec}" data-l="${esc('Step '+(n+1)+' · '+x.label)}">⏱ Start ${esc(x.label)} timer</button>`).join(' ')}</div>`}
+  `<div class="cookstep"><div class="small muted">Step ${n+1} of ${steps.length}${st.s?' · '+esc(st.s):''}</div><p>${esc(text)}</p>${stepTimers(text).map(x=>`<button class="btn" data-act="tstart" data-s="${x.sec}" data-l="${esc('Step '+(n+1)+' · '+x.label)}">⏱ Start ${esc(x.label)} timer</button>`).join(' ')}</div>`}
   <div class="cooknav"><button class="btn" data-act="cookstep" data-d="-1" ${n<=0?'disabled':''}>← Back</button><button class="btn pri" data-act="cookstep" data-d="1" ${n>=steps.length-1?'disabled':''}>Next →</button></div>`}
 function timersHTML(){const t=Date.now();return timers.length?`<div class="timers">${timers.map(x=>{const left=(x.end-t)/1000;return `<div class="timer ${left<=0?'ring':''}"><span>${esc(x.label)}</span><b>${left<=0?'Done!':mmss(left)}</b><button class="lnk" data-act="tstop" data-id="${x.id}">${left<=0?'OK':'Stop'}</button></div>`}).join('')}</div>`:''}
 function openCook(id){const r=S.recipes[id];if(!r)return;view.cook={id,n:0,serves:view.sheet&&view.sheet.serves||r.serves||0,metric:!(view.sheet&&view.sheet.orig),showIng:false};
@@ -1193,14 +1217,17 @@ async function readRecipePhoto(file){view.sheet={kind:'radd',busy:'Getting the t
 async function fetchRecipe(u){const b=igdbBase();if(!b){view.sheet={kind:'radd',err:'Add your worker address in Setup → Games first.'};renderSheet();return}
   view.sheet={kind:'radd',busy:'Getting the recipe…',pct:.5};renderSheet();
   try{const j=await getJSON(b+'/?recipe='+enc(u));if(j.error)throw new Error(j.error);
-    const d={title:j.title,img:j.img,src:j.url||u,serves:j.serves||0,prep:j.prep||0,cook:j.cook||(j.total&&!j.prep?j.total:0),total:j.total||0,tags:(j.tags||[]).slice(0,5),ings:(j.ings||[]).map(parseIng).filter(Boolean),steps:j.steps||[]};
+    const d={title:j.title,img:j.img,src:j.url||u,serves:j.serves||0,prep:j.prep||0,cook:j.cook||(j.total&&!j.prep?j.total:0),total:j.total||0,cuisine:cap(j.cuisine||''),tags:(j.tags||[]).filter(t=>norm(t)!==norm(j.cuisine||'')).slice(0,5),ings:(j.ings||[]).map(parseIng).filter(Boolean),steps:j.steps||[]};
     view.sheet={kind:'redit',draft:d};renderSheet();$('#sheet').scrollTop=0}
   catch(e){view.sheet={kind:'radd',err:/404|recipe found/i.test(e.message)?e.message:'Couldn’t read that page: '+e.message+'. If it keeps failing, copy the recipe text and use Type or paste.'};renderSheet()}}
+/* your own picture: shrunk to keep sync quick (about 100KB) */
+async function setRecipePhoto(file){const d=view.sheet&&view.sheet.draft;if(!d)return;try{const c=await fileToCanvas(file,900);d.img=c.toDataURL('image/jpeg',.72);
+  const p=$('#rpicprev');if(p){p.src=d.img;p.hidden=false}const del=$('[data-act=rimgdel]');if(del)del.hidden=false;const lb=$('.rpicrow label.btn');if(lb&&lb.firstChild)lb.firstChild.nodeValue='Change photo';const inp=$('#recipeform input[name=img]');if(inp){inp.value='';inp.placeholder='Using your photo'}}catch(e){toast('Couldn’t use that photo: '+(e.message||e))}}
 function saveRecipe(fd){const s=view.sheet,old=s.id&&S.recipes[s.id];const id=old?old.id:uid();
   const ings=String(fd.get('ings')||'').split('\n').map(parseIng).filter(Boolean);const steps=String(fd.get('steps')||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>/:$/.test(l)&&l.length<50?{h:l.replace(/:$/,'')}:{t:l.replace(/^(?:step\s*)?\d{1,2}[.):]\s+/i,'')});
   const imgIn=String(fd.get('img')||'').trim();const d=s.draft||{};
   const r={...(old||{}),id,title:String(fd.get('title')||'').trim()||'Untitled',serves:+fd.get('serves')||0,prep:+fd.get('prep')||0,cook:+fd.get('cook')||0,total:old&&old.total&&!(+fd.get('prep')||+fd.get('cook'))?old.total:(d.total||0),
-    ings,steps,tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||(old?old.img:d.img)||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
+    ings,steps,cuisine:cap(fd.get('cuisine')),tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||d.img||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
   if(!imgIn&&old&&old.img&&!/^data:/.test(old.img)&&d.img===undefined)r.img=old.img;
   put('recipes',r);view.sheet={kind:'recipe',id};renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
 
@@ -1749,6 +1776,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'tstart':{timers.push({id:uid(),label:b.dataset.l,end:Date.now()+ +b.dataset.s*1000});if('Notification' in window&&Notification.permission==='default'){try{Notification.requestPermission()}catch{}}redrawCook();break}
   case'tstop':{const i=timers.findIndex(x=>x.id===b.dataset.id);if(i>=0)timers.splice(i,1);redrawCook();break}
   case'ktag':view.ktag=b.dataset.t||null;renderAll();break;
+  case'rimgdel':{const d=view.sheet&&view.sheet.draft;if(d){d.img='';const p=$('#rpicprev');if(p){p.hidden=true;p.removeAttribute('src')}b.hidden=true;const inp=$('#recipeform input[name=img]');if(inp){inp.value='';inp.placeholder='…or paste a picture link'}}break}
+  case'kcu':view.kcu=b.dataset.t||null;renderAll();break;
   case'cinema':openSheet({kind:'cinema',film:b.dataset.f||null});if(!cin)loadCinema();break;
   case'cinfilm':view.sheet={...view.sheet,film:b.dataset.f,day:null,pick:null};renderSheet();$('#sheet').scrollTop=0;break;
   case'cinback':view.sheet={...view.sheet,film:null,pick:null};renderSheet();break;
@@ -1782,10 +1811,12 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
   const lid=r.startsWith('list-')?r.slice(5):TYPES[r]?view.tl[r]:null;const L=lid&&S.lists[lid];
   openSheet({kind:'add',type:TYPES[r]?r:(L&&L.type)||(view.lastType||'tv'),list:L?lid:null,lockType:!!(L&&L.type),status:'want'})});
 document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}
-  if(e.target.id==='kq'){view.kq=e.target.value;const l=$('#klist');if(l)l.innerHTML=kitchenList(view.kq,view.ktag)}
+  if(e.target.id==='kq'){view.kq=e.target.value;const l=$('#klist');if(l)l.innerHTML=kitchenList(view.kq,view.ktag,view.kcu)}
   if(e.target.id==='cinq'&&view.sheet&&view.sheet.kind==='cinema'){view.sheet.q=e.target.value;const l=$('#cinlist');if(l)l.innerHTML=cinList(e.target.value)}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.matches&&t.matches('[data-rphoto]')&&t.files&&t.files[0]){readRecipePhoto(t.files[0]);return}
+  if(t.matches&&t.matches('[data-rimg]')&&t.files&&t.files[0]){setRecipePhoto(t.files[0]);return}
+  if(t.id==='ksort'){view.ksort=t.value;ls.set('lifelog.ksort',t.value);renderAll();return}
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
   if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;if(t.dataset.pick==='doneDate')it.doneSrc='you';put('items',it);return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
