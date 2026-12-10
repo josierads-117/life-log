@@ -68,6 +68,44 @@ class DT:
         raise RuntimeError('Data Thistle kept rate limiting')
 
 
+def clean_token(t):
+    """Accept the token however it was pasted: with 'Bearer ', quotes or stray spaces."""
+    t = (t or '').strip().strip('"').strip("'").strip()
+    if t.lower().startswith('bearer '):
+        t = t[7:].strip()
+    return t
+
+
+def token_report(t):
+    """Explain a rejected token without printing it: its shape, and expiry if it carries one."""
+    import base64
+    bits = [f'{len(t)} characters']
+    if any(c.isspace() for c in t):
+        bits.append('contains spaces or line breaks')
+    parts = t.split('.')
+    if len(parts) == 3:
+        try:
+            pad = parts[1] + '=' * (-len(parts[1]) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(pad))
+            if 'exp' in claims:
+                exp = datetime.fromtimestamp(int(claims['exp']), timezone.utc)
+                bits.append(f'expires {exp:%d %b %Y %H:%M} UTC' + (' (already expired)' if exp < datetime.now(timezone.utc) else ''))
+        except Exception:
+            pass
+    return ', '.join(bits)
+
+
+def check_token(api, token):
+    """Ping first, so a bad token gives one clear message instead of failures everywhere."""
+    try:
+        r = api.get('/ping')
+        return True, ''
+    except RuntimeError as e:
+        if 'token' in str(e):
+            return False, f'Data Thistle rejected the token ({token_report(token)}). Copy a fresh access token from api.datathistle.com/account and paste only the token into the DATATHISTLE_TOKEN secret'
+        return True, ''     # ping itself unavailable: carry on and let the real requests decide
+
+
 def rows(d):
     """The API may return a bare list or wrap it."""
     if isinstance(d, list):
@@ -251,7 +289,7 @@ def split(v):
 
 
 def main():
-    token = os.environ.get('DATATHISTLE_TOKEN', '').strip()
+    token = clean_token(os.environ.get('DATATHISTLE_TOKEN'))
     towns = split(os.environ.get('DATATHISTLE_TOWN')) or ['London']
     tags = {k: split(os.environ.get(f'DATATHISTLE_TAGS_{k.upper()}')) or v for k, v in DEFAULT_TAGS.items()}
     prev = previous()
@@ -277,6 +315,12 @@ def main():
         return
 
     api = DT(token)
+    ok, why = check_token(api, token)
+    if not ok:
+        print('Data Thistle:', why)
+        write({**prev, 'ok': bool(prev.get('events')), 'error': why})
+        os.environ['DT_TOKEN_BAD'] = why
+        return
     log = {'tags': []}
     start, end = now - timedelta(days=DAYS_BACK), now + timedelta(days=DAYS_AHEAD)
     try:
@@ -350,7 +394,7 @@ def local_time(ts):
 
 
 def cinema_main():
-    token = os.environ.get('DATATHISTLE_TOKEN', '').strip()
+    token = clean_token(os.environ.get('DATATHISTLE_TOKEN'))
     towns = split(os.environ.get('DATATHISTLE_CINEMA_TOWN')) or split(os.environ.get('DATATHISTLE_TOWN')) or ['London']
     tags = split(os.environ.get('DATATHISTLE_TAGS_FILM')) or ['film']
     prev = prev_file(CINEMA_OUT, 'cinema.json')
@@ -371,6 +415,10 @@ def cinema_main():
     if prev.get('ok') and prev.get('cfg') == cfgsig and age < timedelta(hours=6) and os.environ.get('GITHUB_EVENT_NAME') != 'push':
         write(prev)
         print(f'Cinema listings: reusing the list from {int(age.total_seconds() // 3600)}h ago ({len(prev.get("films", []))} films)')
+        return
+    if os.environ.get('DT_TOKEN_BAD'):
+        write({**prev, 'ok': bool(prev.get('films')), 'error': os.environ['DT_TOKEN_BAD']})
+        print('Cinema listings: skipped, the token was rejected (see above)')
         return
     api = DT(token)
     start, end = now, now + timedelta(days=CINEMA_DAYS)
