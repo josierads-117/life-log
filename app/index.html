@@ -1396,7 +1396,7 @@ function saveRecipe(fd){const s=view.sheet,old=s.id&&S.recipes[s.id];const id=ol
   const r={...(old||{}),id,title:String(fd.get('title')||'').trim()||'Untitled',serves:+fd.get('serves')||0,prep:+fd.get('prep')||0,cook:+fd.get('cook')||0,total:old&&old.total&&!(+fd.get('prep')||+fd.get('cook'))?old.total:(d.total||0),
     ings,steps,rtype:String(fd.get('rtype')||''),cuisine:cap(fd.get('cuisine')),tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||d.img||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
   if(!imgIn&&old&&old.img&&!/^data:/.test(old.img)&&d.img===undefined)r.img=old.img;
-  put('recipes',r);clearRDraft();{const nk=[...new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw)).filter(c=>!c.known&&c.key&&!SKIP_ING.test(c.key)).map(c=>c.key))];view.sheet=nk.length?{kind:'tidy',only:nk,intro:'recipe',then:id}:{kind:'recipe',id}}renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
+  put('recipes',r);clearRDraft();{const nk=[...new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw,o)).filter(c=>!c.known&&c.key&&!SKIP_ING.test(c.key)).map(c=>c.key))];view.sheet=nk.length?{kind:'tidy',only:nk,intro:'recipe',then:id}:{kind:'recipe',id}}renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
 /* ===================== Kitchen: plan & shopping ===================== */
 /* meals:    {id,d:'YYYY-MM-DD',slot:'lunch'|'dinner',rid?,text?,serves?}
    shop:     {id,name,key,q:'200g + 1 tbsp',aisle,done,src:'own'|'plan'|'check',wk?,for:[titles]}
@@ -1493,7 +1493,7 @@ function fmtRange(lo,hi,u){if(hi==null||Math.abs(hi-lo)<1e-9)hi=lo;
 function buildList(){const m=curWeek(),t=today(),from=m<t?t:m,to=addD(m,6);const need={},checks={};
   const isStaple=k=>inPantry(k);
   for(const x of Object.values(S.meals||{})){if(x.d<from||x.d>to||!x.rid)continue;const r=S.recipes[x.rid];if(!r)continue;const us=isUS(r);const k=x.serves&&r.serves?x.serves/r.serves:1;
-    for(const p of ingsOf(r)){if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||p.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const cn=canon(name);name=cn.name;const key=cn.key;if(!key||SKIP_ING.test(key))continue;
+    for(const p of ingsOf(r)){if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||p.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const cn=canon(name,p);name=cn.name;const key=cn.key;if(!key||SKIP_ING.test(key))continue;
       const st=isStaple(key);if(st){(checks[st.key]=checks[st.key]||{name:st.name,for:new Set()}).for.add(r.title);continue}
       const e=need[key]=need[key]||{name,amts:{},for:new Set(),noq:false,req:false};e.for.add(r.title+(p.opt?' (optional)':''));if(!p.opt)e.req=true;
       if(o.q==null||(VAGUE_U.has(o.u)&&o.u!=='bunch')){e.noq=true;continue}let q=o.q*k,u=cont?'~'+cont:o.u==='piece'||o.u==='bunch'?'~'+o.u:(o.u||'');if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(o.x&&!u){u=''}const q2=o.q2!=null?o.q2*k*(u==='g'&&o.u==='kg'||u==='ml'&&o.u==='l'?1000:1):q;const a=e.amts[u]=e.amts[u]||[0,0];a[0]+=q;a[1]+=q2}}
@@ -1700,16 +1700,18 @@ function pEditSheet(){const x=S.pantry[view.sheet.id];if(!x)return '';const r=x.
 
 /* what can I make with what's in */
 function canCookList(use){const out=[];
-  for(const r of recipes()){const ings=ingsOf(r).filter(o=>o&&!o.h&&!o.opt);if(!ings.length)continue;let have=0,used=[],miss=[];
-    for(const o of ings){const cn=canon(o.item||o.raw);const name=cn.name;const key=cn.key;if(!key||SKIP_ING.test(key)){have++;continue}const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
-    out.push({r,have,total:ings.length,used:[...new Set(used)],miss})}
+  for(const r of recipes()){/* each ingredient counts once, even if it's in two sections */const need=new Map();
+    for(const o of ingsOf(r)){if(!o||o.h||o.opt)continue;const cn=canon(o.item||o.raw,o);if(!cn.key||SKIP_ING.test(cn.key))continue;if(!need.has(cn.key))need.set(cn.key,cn.name)}
+    if(!need.size)continue;let have=0,used=[],miss=[];
+    for(const [key,name] of need){const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
+    out.push({r,have,total:need.size,used,miss})}
   return out.sort((a,b)=>b.used.length-a.used.length||a.miss.length-b.miss.length||b.have/b.total-a.have/a.total).filter(x=>x.have>0)}
 function canCookSheet(){const list=canCookList(new Set());
   return `<div class="sh-top"><span></span><span class="small muted">What can I make?</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${!pantry().length?'<div class="empty">Your pantry is empty. Add what’s in your fridge and cupboards first.</div>':list.length?`<div class="list">${list.slice(0,40).map(x=>`<button class="li plain" style="width:100%;text-align:left" data-kp="dopen" data-id="${esc(x.r.id)}"><span class="grow"><b>${esc(x.r.title)}</b><span class="meta" style="display:block">${x.miss.length?`Have ${x.have} of ${x.total} · need ${esc(x.miss.slice(0,4).join(', '))}${x.miss.length>4?'…':''}`:'You have everything'}${x.used.length?` · uses ${esc(x.used.join(', '))}`:''}</span></span>${x.miss.length?'':'<span class="small" style="color:var(--acc)">✓</span>'}</button>`).join('')}</div>`:'<div class="empty">None of your recipes use what you have in yet.</div>'}`}
 
 /* after "Cooked it": which pantry things did it use up? */
-function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw).key).filter(Boolean));
+function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw,o).key).filter(Boolean));
   const xs=pantry().filter(x=>FOODZ(x.zone)&&!x.keep&&[...keys].some(k=>pMatch(k,x)));if(!xs.length)return '';
   return `<div><div class="chiplbl small muted">Used anything up?</div><div class="chips">${xs.map(x=>`<button type="button" class="chip" aria-pressed="${x.st==='out'}" data-kp="pusedup" data-id="${esc(x.id)}">${esc(x.name)}${x.st==='out'?' · out':''}</button>`).join('')}</div></div>`}
 
@@ -1777,7 +1779,7 @@ Celeriac
 Red pepper|red bell pepper|bell pepper red
 Yellow pepper|yellow bell pepper
 Green pepper|green bell pepper
-Pepper|bell pepper|capsicum|sweet pepper
+Bell pepper|capsicum|sweet pepper|mixed peppers
 Courgette|zucchini
 Aubergine|eggplant
 Butternut squash|squash
@@ -1970,7 +1972,9 @@ Red wine vinegar
 White wine vinegar
 Cider vinegar|apple cider vinegar
 Rice vinegar|rice wine vinegar
-Soy sauce|light soy sauce|dark soy sauce|soya sauce|tamari|shoyu
+Soy sauce|soya sauce|tamari|shoyu|all-purpose soy sauce
+Light soy sauce|light soya sauce|thin soy sauce
+Dark soy sauce|dark soya sauce|thick soy sauce
 Fish sauce|nam pla
 Worcestershire sauce|worcester sauce
 Oyster sauce
@@ -1992,7 +1996,8 @@ Miso|white miso|miso paste
 Capers
 Olives|black olives|green olives|kalamata olives
 Salt|sea salt|table salt|kosher salt|flaky sea salt|sea salt flakes
-Black pepper|ground black pepper|freshly ground black pepper|pepper ground|peppercorns|black peppercorns|salt and pepper
+Black pepper|pepper|ground black pepper|freshly ground black pepper|ground pepper|cracked black pepper|peppercorns|black peppercorns|salt and pepper|seasoning salt and pepper
+White pepper|ground white pepper
 Ground cumin|cumin|cumin powder
 Cumin seeds
 Ground coriander|coriander powder
@@ -2152,11 +2157,12 @@ const CANON=CANON_SRC.split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Bo
 const CANON_IDX=(()=>{const m={};for(const row of CANON){const name=row[0];for(const a of row){const k=shopKey(a);if(k&&!m[k])m[k]=name}}return m})();
 const DESCRIBE=/^(smoked|unsmoked|fresh|freshly|large|small|medium|big|ripe|extra|virgin|unsalted|salted|boneless|skinless|skin-on|bone-in|free-range|free range|organic|raw|cooked|whole|good-quality|good quality|quality|baby|thinly|finely|roughly|coarsely|sliced|diced|grated|crushed|peeled|chopped|trimmed|halved|quartered|shredded|lean|mature|ready-made|shop-bought|homemade|home-made|tinned|canned|jarred|frozen|plain|light|dark|smooth|crunchy|toasted|roasted|warm|cold|hot|softened|melted|beaten|heaped|level|thick|thin|leftover|day-old|stale|mild|medium-hot|hot|sweet|unwaxed|waxed|british|english|italian|greek|spanish|french|thai|chinese|indian|mexican)\s+/i;
 /* tidy a raw ingredient text to the words that name it */
-const ingWords=t=>String(t||'').replace(/\(.*?\)/g,' ').replace(/,.*$/,'').replace(/^(?:\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz)\s+)?(?:cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|pots?)\s+(?:of\s+)?/i,'').replace(/^(?:the\s+)?(?:finely\s+grated\s+)?(?:zest|juice|juice and zest|zest and juice|grated zest)\s+of\s+(?:\d+|an?|half an?|½|one|two)?\s*/i,'').replace(/\b(about|approx\.?|around|roughly|plus extra|to serve|to taste|for frying|for greasing|for dusting|to garnish|for the [a-z ]+)\b.*$/i,'').replace(/\s+/g,' ').trim();
+const ingWords=t=>String(t||'').replace(/\(.*?\)/g,' ').replace(/,.*$/,'').replace(/^(?:\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz)\s+)?(?:cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|pots?)\s+(?:of\s+)?/i,'').replace(/^(?:to\s+)?season(?:ed|ing)?\s+(?:well\s+)?(?:with\s+)?/i,'').replace(/^(?:the\s+)?(?:finely\s+grated\s+)?(?:zest|juice|juice and zest|zest and juice|grated zest)\s+of\s+(?:\d+|an?|half an?|½|one|two)?\s*/i,'').replace(/\b(about|approx\.?|around|roughly|plus extra|to serve|to taste|for frying|for greasing|for dusting|to garnish|for the [a-z ]+)\b.*$/i,'').replace(/\s+/g,' ').trim();
 let canonCache={v:'',m:new Map()};
 function canonVer(){const im=S.ingmap||{};let n=0,u=0;for(const x of Object.values(im)){n++;u=Math.max(u,x.u||0)}return n+':'+u}
 /* → {name, key, known} ; known=false means it needs tidying */
-function canon(text){const v=canonVer();if(canonCache.v!==v)canonCache={v,m:new Map()};const raw=String(text||'');if(canonCache.m.has(raw))return canonCache.m.get(raw);
+function canon(text,o){const c=canon0(text);if(o&&o.q!=null&&!o.u&&c.name==='Black pepper'&&!/black|white|ground|corn|crack|season|salt/i.test(String(text)))return {name:'Bell pepper',key:shopKey('Bell pepper'),known:true};return c}
+function canon0(text){const v=canonVer();if(canonCache.v!==v)canonCache={v,m:new Map()};const raw=String(text||'');if(canonCache.m.has(raw))return canonCache.m.get(raw);
   let w=ingWords(raw);let out=null;const im=S.ingmap||{};
   const look=s=>{const k=shopKey(s);if(!k)return null;const u=im['i:'+k];if(u&&u.to)return u.to;return CANON_IDX[k]||null};
   for(let i=0;i<6&&w;i++){const hit=look(w);if(hit){out={name:hit,key:shopKey(hit),known:true};break}const n=w.replace(DESCRIBE,'');if(n===w)break;w=n}
@@ -2164,8 +2170,8 @@ function canon(text){const v=canonVer();if(canonCache.v!==v)canonCache={v,m:new 
   canonCache.m.set(raw,out);return out}
 const canonNames=()=>[...new Set([...CANON.map(r=>r[0]),...Object.values(S.ingmap||{}).filter(x=>x.own).map(x=>x.to)])].sort((a,b)=>a.localeCompare(b));
 /* everything not yet matched, with where it's used */
-function untidy(){const m=new Map();const add=(t,where)=>{const c=canon(t);if(c.known||!c.key||SKIP_ING.test(c.key))return;const e=m.get(c.key)||{name:c.name,key:c.key,raw:t,where:new Set()};e.where.add(where);m.set(c.key,e)};
-  for(const r of recipes())for(const o of ingsOf(r)){if(!o||o.h)continue;add(o.item||o.raw,r.title)}
+function untidy(){const m=new Map();const add=(t,where,o)=>{const c=canon(t,o);if(c.known||!c.key||SKIP_ING.test(c.key))return;const e=m.get(c.key)||{name:c.name,key:c.key,raw:t,where:new Set()};e.where.add(where);m.set(c.key,e)};
+  for(const r of recipes())for(const o of ingsOf(r)){if(!o||o.h)continue;add(o.item||o.raw,r.title,o)}
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name))}
 /* suggestions: standard names sharing a word, closest first */
 function canonSuggest(name){const ws=shopKey(name).split(' ').filter(x=>x.length>2);if(!ws.length)return [];
