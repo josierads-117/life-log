@@ -156,6 +156,16 @@ h4.sub{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 10px;text-
 .tixicon{-webkit-appearance:none;appearance:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:2px solid var(--mute);border-radius:7px;background:none;color:var(--ink);cursor:pointer;flex:none;position:relative}
 .tixicon::before{content:'';position:absolute;inset:-9px}
 .tixicon svg{width:16px;height:16px;display:block}
+a.btn{text-decoration:none}
+.cinhead{display:flex;gap:14px;align-items:flex-start;margin:6px 0 12px}.cinhead img{width:84px;border-radius:8px;flex:none}
+.daytabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin-bottom:6px;scrollbar-width:none}.daytabs::-webkit-scrollbar{display:none}
+.daytabs button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 14px;font-size:14px;white-space:nowrap}
+.daytabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cinrow{padding:12px 0;border-top:1px solid var(--line)}.cinname{margin-bottom:8px}
+.times{display:flex;flex-wrap:wrap;gap:8px}.time{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px;font:600 14px/1 Inter,system-ui,sans-serif;min-width:64px}
+.time.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.cinpick{margin-top:10px;padding:10px;border-radius:10px;background:var(--line);display:grid;gap:8px}
+h3.sub{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:14px 0 8px;font-family:inherit}
 .tixchip{-webkit-appearance:none;appearance:none;display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 10px;min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px/1 Inter,system-ui,sans-serif;cursor:pointer}
 .tixchip svg{width:15px;height:15px;flex:none}
 .form>.calrow,.calrow{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 100%}
@@ -442,7 +452,7 @@ function locgSuggestions(){if(!locg||!locg.ok)return[];const have=new Set(items(
   for(const x of locg.series||[])add(x.name,x.cover,x.url,'doing','League of Comic Geeks · in your collection');
   for(const x of locg.wish||[])add(x.name,x.cover,x.url,'want','League of Comic Geeks · wish list');
   return out}
-async function loadFeeds(bust){loadLocg();loadListings();try{const r=await fetch('data/feeds.json?t='+(bust?now():Math.floor(now()/6e4)),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
+async function loadFeeds(bust){loadLocg();loadListings();loadCinema();try{const r=await fetch('data/feeds.json?t='+(bust?now():Math.floor(now()/6e4)),{cache:'no-store'});if(!r.ok)return;const f=await r.json();feeds=f;ls.set('shelf.feeds',f);applyFeeds();renderAll()}catch{}}
 function findBook(b){return items().find(i=>(i.type==='book'||i.type==='comic')&&((b.id&&i.ext&&String(i.ext.gr)===String(b.id))||norm(i.title)===norm(b.title)))}
 function findFilm(f){return items().find(i=>i.type==='film'&&((f.tmdb&&i.ext&&String(i.ext.tmdb)===String(f.tmdb))||(norm(i.title)===norm(f.title)&&(!i.year||!f.year||String(i.year)===String(f.year)))))}
 function applyFeeds(){if(!feeds)return;let ch=false;
@@ -950,7 +960,7 @@ function vType(type){const T=TYPES[type];const st=view.st[type]||'all';const q=n
   const onAtSec=onAt.length?`<section><h3>Also on at ${esc(vsel)} <small>${onAt.length} · from Data Thistle</small></h3><div class="list">${onAt.map(([e,x])=>`<div class="li">${e.img?`<img src="${esc(e.img)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:none">`:''}<span class="grow"><b>${esc(e.n)}</b><div class="meta">${esc(x.start&&x.start>today()?'Starts '+fmtD(x.start)+(x.end?' · ends '+fmtD(x.end):''):x.end?'Until '+fmtD(x.end):'')}</div></span>${safeUrl(x.book)?`<a class="btn sm" href="${esc(x.book)}" target="_blank" rel="noopener">Tickets</a>`:''}<button class="btn sm" data-act="dtadd" data-t="${type}" data-i="${esc(e.i)}" aria-label="Add ${esc(e.n)}">+ Add</button></div>`).join('')}</div></section>`:'';
   const listRow=`<div class="chips sx tabl" role="group" aria-label="${esc(T.name)} lists"><button class="chip" data-act="tlsel" data-t="${type}" data-l="" aria-pressed="${!sel}">All ${esc(type==='tv'?'TV':T.name.toLowerCase())}</button>${tl.map(l=>`<button class="chip" data-act="tlsel" data-t="${type}" data-l="${esc(l.id)}" aria-pressed="${sel===l.id}">${esc(l.name)}<span>${inList(l.id)}</span></button>`).join('')}${view.newtl===type?`<form id="newtl" class="form" style="flex:1 1 260px;gap:6px"><input type="text" name="n" placeholder="List name" aria-label="New list name" required style="min-height:36px;padding:6px 10px"><button class="btn sm pri">Create</button></form>`:`<button class="chip" data-act="newtl" data-t="${type}">+ New list</button>`}${tl.length>1?`<button class="chip" data-act="reorder" data-ctx="chips:lists:${type}">Reorder</button>`:''}</div>`;
   const listRowFinal=view.reorder==='chips:lists:'+type?`<div style="margin-bottom:16px">${reorderList(tl,'chips','lists')}<p><button class="btn sm pri" data-act="reorder" data-ctx="">Done</button></p></div>`:listRow;
-  return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${mode==='custom'||(mode==='smart'&&(SMART_CUSTOM[type]||[]).length)?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. ${mode==='smart'?'In Automatic order only the to-read/to-play section is yours to arrange.':'Each status section is ordered separately.'}</p>`:''}
+  return `<div class="head hs"><h1>${esc(sel?S.lists[sel].name:T.name)}</h1><input class="search" type="search" id="q" placeholder="Filter ${esc(type==='tv'?'TV':T.name.toLowerCase())}" value="${esc(view.q)}"><span class="tools">${sel?sortSel('list-'+sel,type):sortSel(type,type)}${type==='film'?`<button class="btn sm" data-act="cinema">Showtimes</button>`:''}${mode==='custom'||(mode==='smart'&&(SMART_CUSTOM[type]||[]).length)?reorderBtn('tab:'+type+':'+(sel||'')):''}</span></div>${ro?`<p class="small muted" style="margin:-6px 0 12px">Drag the ≡ handle, or use the arrows. ${mode==='smart'?'In Automatic order only the to-read/to-play section is yours to arrange.':'Each status section is ordered separately.'}</p>`:''}
   ${listRowFinal}${sel?`<p class="small muted" style="margin:-8px 0 14px">${esc(T.name)} list · <b>+ Add</b> puts new things straight on it · <a href="#list-${esc(sel)}">rename or delete</a></p>`:''}
   ${venueRow}<div class="chips sx" role="group" aria-label="Status">${[['all','All',counts.reduce((a,b)=>a+b,0)],...keys.map((s,i)=>[s,stLabel(type,s),counts[i]])].map(([k,n,c])=>`<button class="chip" data-act="st" data-t="${type}" data-s="${k}" aria-pressed="${st===k}">${esc(n)}<span>${c}</span></button>`).join('')}</div>
   ${(type==='film'||type==='book')&&!sel&&repoFromSite()?`<p style="margin:-6px 0 14px"><button class="btn sm" data-act="feednow" ${refreshing?'disabled':''}>${refreshing?'Refreshing…':`Refresh from ${type==='film'?'Letterboxd':'Goodreads'} now`}</button> <span class="small muted">${feeds&&feeds.updated?'Last checked '+esc(ago(String(feeds.updated).slice(0,10))):''}</span></p>`:''}
@@ -1116,6 +1126,7 @@ function closeSheet(){view.sheet=null;$('#scrim').classList.remove('on');documen
 function renderSheet(){const s=view.sheet,el=$('#sheet');if(editingIn(el)){deferred=true;return}const top=el.scrollTop;
   if(s.kind==='item'){const it=S.items[s.id];if(!it){closeSheet();return}el.innerHTML=itemSheet(it)}
   else if(s.kind==='covers'){el.innerHTML=coverSheet()}
+  else if(s.kind==='cinema'){el.innerHTML=cinemaSheet()}
   else if(s.kind==='add'){if(el.dataset.kind==='add'&&el.querySelector('#aq')){paintResults();return}el.innerHTML=addSheet()}
   el.dataset.kind=s.kind;el.scrollTop=top;
   if(s.kind==='add'){const q=$('#aq');if(q&&!s.focused){q.focus();s.focused=1}}}
@@ -1222,6 +1233,7 @@ function itemFields(it){const f=[];
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
   if(it.type==='film'||it.type==='tv')f.push(dateField('UK release date','rel',it.rel,!it.rel&&it.relAuto?`From TVmaze: ${esc((it.relNote?it.relNote+' ':'')+fmtD(it.relAuto))}`:it.type==='tv'&&!it.rel?'Filled in automatically for UK channels and streaming services.':''));
+  if(it.type==='film'&&it.status!=='done'){const cf=cinFor(it.title);if(cf)f.push(`<div class="calrow"><button class="btn" type="button" data-act="cinema" data-f="${esc(cf.i)}">See showtimes</button><span class="small muted">Showing at ${cf.c.length} cinema${cf.c.length>1?'s':''} in ${esc((cin.towns||[]).join(', '))}</span></div>`)}
   if(it.type==='film'&&(it.status!=='done'||it.venue))f.push(`<label class="f">Cinema<input type="text" data-set="venue" value="${esc(it.venue||'')}" list="vdl-cinema" placeholder="e.g. Prince Charles Cinema"></label><datalist id="vdl-cinema">${[...new Set(items().filter(i=>i.type==='film'&&i.venue).map(i=>i.venue))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`);
   if(it.type==='film'&&it.status!=='done')f.push(`<label class="f">Cinema booked for<input type="date" data-set="visit" value="${esc(it.visit||'')}"></label>${isDay(it.visit)?`<label class="f">Time<input type="time" data-set="vtime" value="${esc(it.vtime||'')}"></label><div class="calrow"><button class="btn" type="button" data-act="ical" data-id="${esc(it.id)}">Add to calendar</button><span class="small muted">${it.vtime?(+it.runtime?`Runs ${fmtRun(+it.runtime)}, plus 30 minutes for trailers. `:'')+'Alerts you 2 hours before.':'Add a time for a timed event with an alert, or leave it blank for an all-day entry.'}</span></div>`:''}`);
   if(it.type==='film')f.push(`<label class="f">Director<input type="text" data-set="dir" value="${esc(it.dir||'')}" placeholder="Filled in when known"></label>`,RUNF(it));
@@ -1232,6 +1244,37 @@ function itemFields(it){const f=[];
   if(it.type==='book'){const opts=[];const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-2);for(let n=0;n<15;n++){const v=d.getFullYear()+'-'+pad(d.getMonth()+1);opts.push(v);d.setMonth(d.getMonth()+1)}if(it.plan&&!opts.includes(it.plan))opts.unshift(it.plan);
     f.push(`<label class="f">Plan to read in<select data-set="plan"><option value="">No plan (later)</option>${opts.map(v=>`<option value="${v}" ${it.plan===v?'selected':''}>${esc(fmtMonth(v))}</option>`).join('')}</select></label>`)}
   return f.join('')}
+/* ---------- Showtimes: local cinema listings (Data Thistle, fetched by the workflow) ---------- */
+let cin=null;
+async function loadCinema(){try{const r=await fetch('data/cinema.json?t='+Math.floor(now()/36e5),{cache:'no-store'});if(r.ok){cin=await r.json();if(view.sheet&&view.sheet.kind==='cinema')renderSheet();renderAll()}}catch{}}
+const cinFilms=()=>((cin&&cin.films)||[]);
+const cinMine=()=>{const m=new Map();for(const i of items())if(i.type==='film')m.set(norm(i.title),i);return m};
+function cinFor(title){const k=norm(title);return cinFilms().find(f=>norm(f.n)===k)||null}
+const dayKey=t=>t.slice(0,10),hm=t=>t.slice(11,16);
+function dayLabel(d){const t=today(),tm=new Date(Date.now()+864e5).toISOString().slice(0,10);if(d===t)return 'Today';if(d===tm)return 'Tomorrow';const x=new Date(d+'T12:00');return x.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}
+function myCinemas(){const c=new Map();for(const i of items())if(i.type==='film'&&i.venue)c.set(norm(i.venue),(c.get(norm(i.venue))||0)+1);return c}
+function cinemaSheet(){const s=view.sheet,mine=cinMine(),nowT=new Date();const nowS=new Date(nowT.getTime()-nowT.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+  const top=`<div class="sh-top">${s.film?`<button class="btn sm" data-act="cinback">← All films</button>`:'<span></span>'}<span class="small muted">Showtimes${cin&&cin.towns?' · '+esc(cin.towns.join(', ')):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>`;
+  if(!cin)return top+'<p class="muted">Loading listings…</p>';
+  if(!cin.ok&&!cinFilms().length)return top+`<p class="muted">${cin.error==='DATATHISTLE_TOKEN not set'?'Cinema listings need the Data Thistle token: see Setup → Theatre and exhibitions.':esc(cin.error||'No listings yet: they arrive with the next workflow run.')}</p>`;
+  if(!s.film){return top+`<input type="search" id="cinq" placeholder="Search films showing near you" value="${esc(s.q||'')}" autocomplete="off" style="width:100%;margin:4px 0 12px"><div id="cinlist">${cinList(s.q||'')}</div><p class="small muted">From Data Thistle, updated ${esc(ago(String(cin.fetched||'').slice(0,10)))}. Times are UK time.</p>`}
+  const f=cinFilms().find(x=>x.i===s.film);if(!f)return top+'<p class="muted">Not showing any more.</p>';
+  const days=[...new Set(f.c.flatMap(c=>c.x.filter(t=>t>=nowS).map(dayKey)))].sort();const day=days.includes(s.day)?s.day:days[0];
+  const fav=myCinemas();const rows=f.c.map(c=>({c,x:c.x.filter(t=>dayKey(t)===day&&t>=nowS)})).filter(r=>r.x.length).sort((a,b)=>(fav.get(norm(b.c.v))||0)-(fav.get(norm(a.c.v))||0)||a.x[0].localeCompare(b.x[0]));
+  const it=mine.get(norm(f.n));
+  return top+`<div class="cinhead">${f.img?`<img src="${esc(f.img)}" alt="" referrerpolicy="no-referrer">`:''}<div><h2 style="margin:0">${esc(f.n)}</h2>
+    <div class="small muted">${f.c.length} cinema${f.c.length>1?'s':''}${it?' · on your '+esc(stLabel('film',it.status)).toLowerCase()+' list':''}</div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${it?`<button class="btn sm" data-act="open" data-id="${esc(it.id)}">Open in Life Log</button>`:`<button class="btn sm" data-act="cinwant" data-f="${esc(f.i)}">+ Want to watch</button>`}</div></div></div>
+  <div class="daytabs" role="tablist">${days.map(d=>`<button role="tab" aria-selected="${d===day}" class="${d===day?'on':''}" data-act="cinday" data-d="${d}">${esc(dayLabel(d))}</button>`).join('')}</div>
+  ${rows.length?rows.map(({c,x})=>{const open=s.pick&&s.pick.c===(c.p||c.v);return `<div class="cinrow"><div class="cinname"><b>${esc(c.v||'Cinema')}</b>${fav.get(norm(c.v))?' <span class="small muted">· you’ve been</span>':''}</div>
+      <div class="times">${x.map(t=>`<button class="time ${open&&s.pick.t===t?'on':''}" data-act="cintime" data-c="${esc(c.p||c.v)}" data-t="${t}">${hm(t)}</button>`).join('')}</div>
+      ${open?`<div class="cinpick"><span class="small">${esc(dayLabel(dayKey(s.pick.t)))} ${hm(s.pick.t)} · ${esc(c.v)}</span><div style="display:flex;gap:8px;flex-wrap:wrap">${safeUrl(c.b)?`<a class="btn sm pri" href="${esc(c.b)}" target="_blank" rel="noopener">Book tickets</a>`:''}<button class="btn sm" data-act="cinsave" data-f="${esc(f.i)}">Save as my booking</button></div></div>`:''}</div>`}).join(''):'<p class="muted">No more showings that day.</p>'}`}
+function cinList(q){const mine=cinMine(),w=norm(q).split(' ').filter(Boolean);let fs=cinFilms();
+  if(w.length)fs=fs.filter(f=>{const n=norm(f.n+' '+f.c.map(c=>c.v).join(' '));return w.every(x=>n.includes(x))});
+  const onList=fs.filter(f=>{const i=mine.get(norm(f.n));return i&&i.status!=='done'&&i.status!=='dropped'});const rest=fs.filter(f=>!onList.includes(f));
+  const tile=f=>{const i=mine.get(norm(f.n)),n=f.c.reduce((a,c)=>a+c.x.length,0);return `<button class="card" data-act="cinfilm" data-f="${esc(f.i)}"><span class="poster" style="--t:var(--film)">${f.img?`<img src="${esc(f.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="ph">${esc(f.n.slice(0,1))}</span>`}${i?`<span class="tag">${esc(stLabel('film',i.status))}</span>`:''}</span><span class="t">${esc(f.n)}</span><span class="s">${f.c.length} cinema${f.c.length>1?'s':''} · ${n} showing${n>1?'s':''}</span></button>`};
+  if(!fs.length)return '<p class="muted">Nothing showing matches that.</p>';
+  return (onList.length?`<h3 class="sub">On your list</h3><div class="grid">${onList.map(tile).join('')}</div><h3 class="sub">Everything else</h3>`:'')+`<div class="grid">${rest.map(tile).join('')}</div>`}
 function coverSheet(){const s=view.sheet,it=S.items[s.id];if(!it)return '';
   return `<div class="sh-top"><button class="btn sm" data-act="open" data-id="${esc(it.id)}">← Back</button><span class="small muted">Covers for ${esc(it.title)}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${s.loading?'<p class="muted">Finding covers…</p>':s.err?`<p class="muted">${esc(s.err)}</p>`:!s.list.length?'<p class="muted">No other covers found. You can paste an image link in the cover field instead.</p>':`<div class="grid">${s.list.map((u,n)=>`<button class="card" data-act="pickcover" data-n="${n}" aria-label="Use cover ${n+1}"><span class="poster" style="--t:var(--${it.type})"><img src="${esc(u.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"></span><span class="s">${esc(u.src)}</span></button>`).join('')}</div>`}`}
@@ -1481,6 +1524,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'rewatch':{const d=today();if(!(it.watches||[]).length&&isDay(it.doneDate)&&it.doneDate!==d)it.watches=[[it.doneDate,0]];addWatch(it,d,1);it.doneDate=d;it.doneSrc='you';put('items',it);toastLink('Rewatch logged','Log on Letterboxd',(links(it).find(l=>l[0]==='Letterboxd')||[])[1]||'https://letterboxd.com');break}
   case'datesall':refreshAllDates(true);break;
   case'wcopy':copyWidget();break;
+  case'cinema':openSheet({kind:'cinema',film:b.dataset.f||null});if(!cin)loadCinema();break;
+  case'cinfilm':view.sheet={...view.sheet,film:b.dataset.f,day:null,pick:null};renderSheet();$('#sheet').scrollTop=0;break;
+  case'cinback':view.sheet={...view.sheet,film:null,pick:null};renderSheet();break;
+  case'cinday':view.sheet={...view.sheet,day:b.dataset.d,pick:null};renderSheet();break;
+  case'cintime':{const p=view.sheet.pick;view.sheet={...view.sheet,pick:p&&p.c===b.dataset.c&&p.t===b.dataset.t?null:{c:b.dataset.c,t:b.dataset.t}};renderSheet();break}
+  case'cinwant':case'cinsave':{const f=cinFilms().find(x=>x.i===b.dataset.f);if(!f)break;let it=cinMine().get(norm(f.n));
+    if(!it){it=newItem('film',{title:f.n,img:f.img,sub:''},'want')}
+    if(a==='cinsave'){const p=view.sheet.pick,c=f.c.find(c=>(c.p||c.v)===p.c);it.visit=p.t.slice(0,10);it.vtime=hm(p.t);if(c&&c.v)it.venue=c.v;if(c&&safeUrl(c.b))it.ext={...(it.ext||{}),book:c.b};if(it.status==='done'||it.status==='dropped'||it.status==='want'||it.status==='next')setStatus(it,'doing');put('items',it);toast('Saved: '+dayLabel(it.visit)+' '+it.vtime+(it.venue?' · '+it.venue:''))}
+    else toast('Added to Want to watch');renderSheet();break}
   case'dtadd':{const e=lst&&(lst.events||[]).find(x=>x.i===b.dataset.i);if(!e)break;const n=newItem(b.dataset.t,dtRes(e,b.dataset.t),'want');toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));break}
   case'vsel':view.venue[b.dataset.t]=b.dataset.v||null;renderAll();break;
   case'vdel':removeRec('venues',id);break;
@@ -1503,7 +1555,8 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
   if(r==='friends'||r==='admin'){const f=document.querySelector('#newfriend input,#newtask input');if(f){f.focus();f.scrollIntoView({block:'center'})}return}
   const lid=r.startsWith('list-')?r.slice(5):TYPES[r]?view.tl[r]:null;const L=lid&&S.lists[lid];
   openSheet({kind:'add',type:TYPES[r]?r:(L&&L.type)||(view.lastType||'tv'),list:L?lid:null,lockType:!!(L&&L.type),status:'want'})});
-document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){view.q=e.target.value;renderAll()}
+  if(e.target.id==='cinq'&&view.sheet&&view.sheet.kind==='cinema'){view.sheet.q=e.target.value;const l=$('#cinlist');if(l)l.innerHTML=cinList(e.target.value)}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
   if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;if(t.dataset.pick==='doneDate')it.doneSrc='you';put('items',it);return}
