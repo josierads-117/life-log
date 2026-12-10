@@ -314,5 +314,134 @@ def main():
         write({**prev, 'ok': bool(prev.get('events')), 'error': f'Last pull failed: {e}'})
 
 
+# ---------- Cinema listings: every film showing in your town over the next 10 days ----------
+CINEMA_OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'data', 'cinema.json')
+CINEMA_DAYS = 10
+
+
+def prev_file(path, name):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        pass
+    repo = os.environ.get('GITHUB_REPOSITORY', '')
+    if '/' in repo:
+        owner, rname = repo.split('/', 1)
+        try:
+            req = urllib.request.Request(f'https://{owner.lower()}.github.io/{rname}/data/{name}', headers={'User-Agent': 'LifeLog/1.0'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except Exception:
+            pass
+    return {}
+
+
+def local_time(ts):
+    """'2026-12-10T19:30:00Z' -> '2026-12-10T19:30' in UK time."""
+    try:
+        from zoneinfo import ZoneInfo
+        d = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=timezone.utc)
+        return d.astimezone(ZoneInfo('Europe/London')).strftime('%Y-%m-%dT%H:%M')
+    except Exception:
+        return str(ts)[:16]
+
+
+def cinema_main():
+    token = os.environ.get('DATATHISTLE_TOKEN', '').strip()
+    towns = split(os.environ.get('DATATHISTLE_CINEMA_TOWN')) or split(os.environ.get('DATATHISTLE_TOWN')) or ['London']
+    tags = split(os.environ.get('DATATHISTLE_TAGS_FILM')) or ['film']
+    prev = prev_file(CINEMA_OUT, 'cinema.json')
+    now = datetime.now(timezone.utc)
+    cfgsig = json.dumps([towns, tags, CINEMA_DAYS, 1])
+
+    def write(d):
+        with open(CINEMA_OUT, 'w') as f:
+            json.dump(d, f, ensure_ascii=False, separators=(',', ':'))
+
+    if not token:
+        write({**prev, 'ok': False, 'error': 'DATATHISTLE_TOKEN not set'})
+        return
+    try:
+        age = now - datetime.fromisoformat(prev['fetched'])
+    except Exception:
+        age = timedelta(days=99)
+    if prev.get('ok') and prev.get('cfg') == cfgsig and age < timedelta(hours=6) and os.environ.get('GITHUB_EVENT_NAME') != 'push':
+        write(prev)
+        print(f'Cinema listings: reusing the list from {int(age.total_seconds() // 3600)}h ago ({len(prev.get("films", []))} films)')
+        return
+    api = DT(token)
+    start, end = now, now + timedelta(days=CINEMA_DAYS)
+    lo, hi = local_time(iso(start)), local_time(iso(end))
+    films, places, log = {}, dict(prev.get('places') or {}), {'tags': []}
+    try:
+        for tag in tags:
+            got = 0
+            for town in towns:
+                for page in range(1, MAX_PAGES + 1):
+                    params = {'tags': [tag], 'min_date': iso(start), 'max_date': iso(end), 'limit': 20, 'page': page, 'order': 'name'}
+                    if town:
+                        params['town'] = town
+                    batch = rows(api.get('/events', params))
+                    for ev in batch:
+                        if not isinstance(ev, dict):
+                            continue
+                        eid, name = ev.get('event_id') or '', (ev.get('name') or '').strip()
+                        if not eid or not name:
+                            continue
+                        f = films.setdefault(eid, {'i': eid, 'n': name, 'img': best_image(ev.get('images')),
+                                                   'w': ev.get('website') or link_of(ev.get('links'), 'website') or '', 'c': {}})
+                        for sc in ev.get('schedules') or []:
+                            if not isinstance(sc, dict):
+                                continue
+                            pid, pname, ptown = place_of(sc)
+                            times = sorted({local_time(p.get('ts')) for p in sc.get('performances') or [] if isinstance(p, dict) and p.get('ts')})
+                            times = [t for t in times if lo <= t <= hi]
+                            if not times:
+                                continue
+                            book = ''
+                            for p in sc.get('performances') or []:
+                                if isinstance(p, dict):
+                                    book = link_of(p.get('links'), 'booking')
+                                    if book:
+                                        break
+                            key = pid or pname
+                            c = f['c'].setdefault(key, {'p': pid, 'v': pname, 't': ptown, 'b': book or link_of(sc.get('links'), 'booking'), 'x': []})
+                            c['x'] = sorted(set(c['x']) | set(times))
+                        got += 1
+                    if len(batch) < 20:
+                        break
+                    time.sleep(0.4)
+            log['tags'].append(f'"{tag}": {got}')
+        flist = []
+        for f in films.values():
+            f['c'] = [c for c in f['c'].values() if c['x']]
+            if f['c']:
+                flist.append(f)
+        fill_places(api, [{'sc': [{'p': c['p'], 'v': c['v'], 't': c['t']} for c in f['c']]} for f in flist], places, log)
+        for f in flist:
+            for c in f['c']:
+                if not c['v'] and c['p'] in places:
+                    c['v'], c['t'] = places[c['p']][0], c['t'] or places[c['p']][1]
+        flist.sort(key=lambda f: -sum(len(c['x']) for c in f['c']))
+        shows = sum(len(c['x']) for f in flist for c in f['c'])
+        data = {'ok': True, 'source': 'Data Thistle', 'fetched': now.isoformat(timespec='seconds'), 'cfg': cfgsig, 'towns': towns,
+                'days': CINEMA_DAYS, 'films': flist, 'places': places}
+        write(data)
+        print(f'Cinema listings: {len(flist)} films, {shows} screenings at {len({c["v"] or c["p"] for f in flist for c in f["c"]})} cinemas in {", ".join(towns)} '
+              f'({api.calls} requests; tags {"; ".join(log["tags"])})')
+        if not flist:
+            try:
+                print('Cinema listings found nothing. Tags in use:', common_tags(api, towns, start, end))
+            except Exception:
+                pass
+    except Exception as e:
+        print('Cinema listings failed:', e, file=sys.stderr)
+        write({**prev, 'ok': bool(prev.get('films')), 'error': f'Last pull failed: {e}'})
+
+
 if __name__ == '__main__':
     main()
+    cinema_main()
