@@ -1636,7 +1636,7 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset
             ready only: have,want,unit,bb:'YYYY-MM-DD',per?(scales with people)} */
 const ZONES=[['fridge','Fridge'],['freezer','Freezer'],['cupboard','Cupboard'],['spices','Spice rack'],['toiletries','Toiletries & beauty'],['ready','Be Ready']];
 const FOODZ=z=>!['ready','toiletries'].includes(z);
-const TPLACES=['Nottingham','Zelda'];
+const TPLACES=['Home','Nottingham','Zelda'];
 const tPlaces=()=>[...new Set([...TPLACES,...pantry('toiletries').map(x=>x.loc).filter(Boolean)])];
 const pantry=z=>Object.values(S.pantry||{}).filter(x=>!z||x.zone===z);
 const ST_NEXT={have:'low',low:'out',out:'have'},ST_LBL={have:'Have',low:'Low',out:'Out'};
@@ -1650,7 +1650,7 @@ const readyWant=x=>x.per?Math.ceil((x.want||1)*readyPeople()):(x.want||1);
 const daysTo=iso=>iso?Math.round((new Date(iso+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5):null;
 const READY_KIT=[['Bottled water',9,'litres',1],['Tinned meat or fish',3,'tins',1],['Tinned vegetables or beans',3,'tins',1],['Tinned fruit',2,'tins',1],['Ready-to-eat soup or meals',2,'tins',1],['Crackers or oatcakes',1,'packs',1],['Dried fruit',1,'bags',1],['Nuts',1,'bags',1],['Cereal bars',3,'bars',1],['Long-life (UHT) milk',1,'cartons',0],['Peanut butter',1,'jars',0],['Manual tin opener',1,'',0]];
 /* staples move into the pantry as "always keep" cupboard items (same id on every device, so no doubles) */
-function migrateStaples(){/* pantry food uses standard names */let ch=0;for(const x of Object.values(S.pantry||{})){if(!FOODZ(x.zone))continue;const c=canon(x.name);if(c.known&&(x.name!==c.name||x.key!==c.key)){x.name=c.name;x.key=c.key;x.u=now();ch=1}}if(ch)persist();
+function migrateStaples(){/* pantry food uses standard names */let ch=0;for(const x of Object.values(S.pantry||{}))if(x.zone==='toiletries'&&!x.loc){x.loc='Home';x.u=now();ch=1}for(const x of Object.values(S.pantry||{})){if(!FOODZ(x.zone))continue;const c=canon(x.name);if(c.known&&(x.name!==c.name||x.key!==c.key)){x.name=c.name;x.key=c.key;x.u=now();ch=1}}if(ch)persist();
   const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
   for(const x of st){const id='p_'+x.id;if(!S.pantry[id]&&!S.del[id])S.pantry[id]={id,name:x.name,key:x.key,zone:'cupboard',st:'have',keep:1,u:now()};delete S.staples[x.id];S.del[x.id]=now()}persist()}
 
@@ -1664,7 +1664,7 @@ function toiletriesSec(){const all=pantry('toiletries');const srt=xs=>xs.sort((a
   const block=(loc,label)=>{const xs=srt(all.filter(x=>(x.loc||'')===loc));return `<div class="tplace">${label?`<div class="aisle small muted">${esc(label)}</div>`:''}
     ${loc?`<form data-kpf="padd" data-zone="toiletries" data-loc="${esc(loc)}" class="form addrow"><input type="text" name="t" placeholder="Add for ${esc(loc)}, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>`:'<p class="small muted">Tap one to choose where it’s kept.</p>'}
     ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}</div>`};
-  const unsorted=all.filter(x=>!x.loc);
+  const unsorted=[];
   const tabs=[...tPlaces().map(l=>[l,l]),...(unsorted.length?[['','Not sorted']]:[])];if(!tabs.some(t=>t[0]===view.tloc))view.tloc=tabs[0][0];
   const need=l=>all.filter(x=>(x.loc||'')===l&&x.st!=='have').length;
   return `<section class="toilsec"><h3>Toiletries & beauty <small>${all.filter(x=>x.st!=='out').length}</small></h3>
@@ -1715,10 +1715,10 @@ function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>ca
 
 function pAdd(z,text,loc){const raw=String(text||'').trim();if(!raw)return;let name=prettyName(raw)||raw;if(FOODZ(z)){const cn=canon(name);if(cn.known)name=cn.name}const key=FOODZ(z)?canon(name).key:shopKey(name);S.pantry=S.pantry||{};
   if(z==='ready'){put('pantry',{id:uid(),name,key,zone:'ready',have:0,want:1,unit:'',per:0},true);return}
-  const ex=pantry().find(x=>x.zone===z&&x.key===key&&(z!=='toiletries'||(x.loc||'')===(loc||'')));if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(z))ex.since=today();put('pantry',ex,true);return}
-  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today(),...(z==='toiletries'&&loc?{loc}:{})},true)}
+  const ex=pantry().find(x=>x.zone===z&&x.key===key&&(z!=='toiletries'||(x.loc||'Home')===(loc||'Home')));if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(z))ex.since=today();put('pantry',ex,true);return}
+  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today(),...(z==='toiletries'?{loc:loc||'Home'}:{})},true)}
 function toilToPantry(x){const places=(x.for||[]).filter(f=>tPlaces().includes(f));const mine=pantry('toiletries').filter(p=>p.key===x.key);
-  const targets=places.length?places:mine.filter(p=>p.st!=='have').map(p=>p.loc||'');const list=targets.length?targets:(mine.length?[]:['']);
+  const targets=places.length?places:mine.filter(p=>p.st!=='have').map(p=>p.loc||'');const list=targets.length?targets:(mine.length?[]:['Home']);
   for(const loc of list)pAdd('toiletries',x.name,loc)}
 function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z==='toiletries'){toilToPantry(x);n++}else if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key&&(p.zone==='toiletries')===(z==='toiletries'));
   if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(ex.zone))ex.since=today();put('pantry',ex,true)}else put('pantry',{id:uid(),name:x.name,key:x.key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today()},true);n++}
