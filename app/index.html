@@ -288,6 +288,9 @@ input.wide{width:100%}
 .li.pout .grow{color:var(--mute)}
 .rstep{display:flex;gap:var(--s1);flex:none}.rstep .btn{min-width:44px;font-size:18px}
 .ptop{display:grid;gap:var(--s1);justify-items:start;margin-bottom:var(--s4)}.ptop p{margin:0}
+.toilsec .tplace+.tplace{margin-top:var(--s4)}.lowdot{font-size:12px;color:var(--exhibition);margin-left:4px}.chip[aria-pressed=true] .lowdot{color:inherit;opacity:.8}.tplace .aisle{margin-top:0}.tplace .aisle span{margin-left:4px}.tplace>p{margin:0 0 var(--s2)}
+.tidylist{display:grid;gap:var(--s3)}.panel.tidy{display:grid;gap:var(--s3)}.panel.tidy>*{margin:0!important}.panel.tidy .addrow{margin:0}.panel.tidy>.btn{justify-self:start}
+.tidyban{display:grid;gap:var(--s2);margin-bottom:var(--s4)}.tidyban>*{margin:0!important}.tidyban .btn{justify-self:start}
 .readysec{display:grid;gap:var(--s3)}.readysec>*{margin:0}.readysec>h3{margin:0}.readysec .addrow{margin:0}.readysec>.btn{justify-self:start}
 label.chk{display:flex;align-items:center;gap:var(--s2);font-size:14px;min-height:44px}label.chk input{width:22px;height:22px;flex:none}
 section>h3>a{font-weight:400}
@@ -318,6 +321,7 @@ section>h3+.addrow+.aisle,section>h3+form+.aisle{margin-top:0}
 .servrow{display:flex;align-items:center;gap:var(--s2)}
 .servrow b{min-width:72px;text-align:center}
 .sq{color:var(--mute);font-size:14px;margin-left:4px}
+.li.sopt .grow{color:var(--mute)}
 .beautysec>h3{padding-top:var(--s3);border-top:1px solid var(--line)}
 details.staples summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px var(--s1);align-items:baseline;list-style:none;min-height:24px}
 details.staples summary::-webkit-details-marker{display:none}
@@ -356,7 +360,7 @@ const TYPES={
 const SEC_ORDER=['doing','pull','next','book','want','hold','done','dropped'];
 const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
 const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k==='pull'?'Weekly pull':k])[1];
-const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues','recipes','swaps','meals','shop','staples','aislemap','pantry'];
+const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues','recipes','swaps','meals','shop','staples','aislemap','pantry','ingmap'];
 const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['friends','Friends'],['admin','Admin'],['kitchen','Kitchen'],['lists','Lists']];
 
 
@@ -411,7 +415,7 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
 async function getJSON(url,opts={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),opts.timeout||12000);try{const r=await fetch(url,{...opts,signal:c.signal});if(!r.ok){let m='';try{const j=await r.json();m=j&&(j.error||j.message)||''}catch{}throw new Error(m||r.status+' from '+new URL(url).host)}return await r.json()}finally{clearTimeout(t)}}
 
 /* ---------- state ---------- */
-const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},tcats:{},venues:{},recipes:{},swaps:{},meals:{},shop:{},staples:{},aislemap:{},pantry:{},del:{}});
+const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},tcats:{},venues:{},recipes:{},swaps:{},meals:{},shop:{},staples:{},aislemap:{},pantry:{},ingmap:{},del:{}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;for(const c of [...COLLS,'del'])if(o[c]&&typeof o[c]==='object')b[c]=o[c];return b}
 let S=normalize(ls.get('shelf.data',null));
 let cfg=ls.get('shelf.cfg',{});
@@ -1120,9 +1124,9 @@ const UNIT_ALIASES={g:['g','gr','gram','grams','gramme','grammes'],kg:['kg','kil
   tsp:['tsp','tsps','teaspoon','teaspoons','t'],tbsp:['tbsp','tbsps','tbs','tbl','tablespoon','tablespoons','dsp','tbspn','T'],cup:['cup','cups','c'],oz:['oz','ounce','ounces'],lb:['lb','lbs','pound','pounds'],floz:['fl oz','floz','fl. oz','fluid ounce','fluid ounces'],
   pint:['pint','pints','pt'],quart:['quart','quarts','qt'],gallon:['gallon','gallons'],stick:['stick','sticks'],can:['can','cans'],tin:['tin','tins'],clove:['clove','cloves'],pinch:['pinch','pinches'],dash:['dash','dashes'],
   handful:['handful','handfuls'],bunch:['bunch','bunches'],slice:['slice','slices'],sprig:['sprig','sprigs'],sheet:['sheet','sheets'],pack:['pack','packs','packet','packets'],jar:['jar','jars'],knob:['knob','knobs'],
-  cm:['cm'],inch:['inch','inches','in'],stalk:['stalk','stalks'],head:['head','heads'],rasher:['rasher','rashers'],fillet:['fillet','fillets'],ball:['ball','balls'],pot:['pot','pots'],cube:['cube','cubes'],drop:['drop','drops'],splash:['splash','splashes']};
+  cm:['cm'],inch:['inch','inches','in'],stalk:['stalk','stalks'],head:['head','heads'],rasher:['rasher','rashers'],fillet:['fillet','fillets'],ball:['ball','balls'],pot:['pot','pots'],cube:['cube','cubes'],drop:['drop','drops'],splash:['splash','splashes'],drizzle:['drizzle','drizzles'],squeeze:['squeeze','squeezes'],glug:['glug','glugs'],sprinkle:['sprinkle','sprinkles'],dollop:['dollop','dollops']};
 const UNIT_OF={};for(const [k,v] of Object.entries(UNIT_ALIASES))for(const a of v)UNIT_OF[a.toLowerCase()]=k;
-const UNIT_SHOW={g:'g',kg:'kg',mg:'mg',ml:'ml',l:'l',tsp:'tsp',tbsp:'tbsp',cup:['cup','cups'],oz:'oz',lb:'lb',floz:'fl oz',pint:['pint','pints'],quart:['quart','quarts'],gallon:['gallon','gallons'],stick:['stick','sticks'],can:['can','cans'],tin:['tin','tins'],clove:['clove','cloves'],pinch:['pinch','pinches'],dash:['dash','dashes'],handful:['handful','handfuls'],bunch:['bunch','bunches'],slice:['slice','slices'],sprig:['sprig','sprigs'],sheet:['sheet','sheets'],pack:['pack','packs'],jar:['jar','jars'],knob:['knob','knobs'],cm:'cm',inch:['inch','inches'],stalk:['stalk','stalks'],head:['head','heads'],rasher:['rasher','rashers'],fillet:['fillet','fillets'],ball:['ball','balls'],pot:['pot','pots'],cube:['cube','cubes'],drop:['drop','drops'],splash:['splash','splashes']};
+const UNIT_SHOW={g:'g',kg:'kg',mg:'mg',ml:'ml',l:'l',tsp:'tsp',tbsp:'tbsp',cup:['cup','cups'],oz:'oz',lb:'lb',floz:'fl oz',pint:['pint','pints'],quart:['quart','quarts'],gallon:['gallon','gallons'],stick:['stick','sticks'],can:['can','cans'],tin:['tin','tins'],clove:['clove','cloves'],pinch:['pinch','pinches'],dash:['dash','dashes'],handful:['handful','handfuls'],bunch:['bunch','bunches'],slice:['slice','slices'],sprig:['sprig','sprigs'],sheet:['sheet','sheets'],pack:['pack','packs'],jar:['jar','jars'],knob:['knob','knobs'],cm:'cm',inch:['inch','inches'],stalk:['stalk','stalks'],head:['head','heads'],rasher:['rasher','rashers'],fillet:['fillet','fillets'],ball:['ball','balls'],pot:['pot','pots'],cube:['cube','cubes'],drop:['drop','drops'],splash:['splash','splashes'],drizzle:['drizzle','drizzles'],squeeze:['squeeze','squeezes'],glug:['glug','glugs'],sprinkle:['sprinkle','sprinkles'],dollop:['dollop','dollops']};
 const GLUED=new Set(['g','kg','mg','ml','l','oz','lb','cm']);
 function numOf(s){if(s==null)return null;s=String(s).trim().replace(',','.');if(FRAC[s]!=null)return FRAC[s];
   let m=/^(\d+(?:\.\d+)?)\s*([½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])$/.exec(s);if(m)return +m[1]+FRAC[m[2]];
@@ -1131,7 +1135,16 @@ const Q_RE='(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s*'+FRAC_RE+'?
 /* "1½ tbsp olive oil, plus extra" → {q:1.5,u:'tbsp',item:'olive oil',note:'plus extra'} */
 function parseIng(line){let raw=String(line||'').replace(/\s+/g,' ').trim().replace(/^[-–•*·▪◦]\s*/,'');if(!raw)return null;
   if(/:$/.test(raw)&&raw.length<60&&!/\d/.test(raw.slice(0,3)))return {h:raw.replace(/:$/,''),raw};
-  let s=raw.replace(/(\d)([½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])/g,'$1 $2');const o={raw,q:null,q2:null,u:'',item:'',note:''};
+  const orig=raw;let opt=false;{const op=/^\(?optional\)?\s*[:\-–—]\s*/i.exec(raw);if(op&&raw.length>op[0].length){opt=true;raw=raw.slice(op[0].length)}}
+  /* "a pinch of salt", "a good knob of butter", "pinch of…" → 1 pinch; "a few sprigs" keeps its wording */
+  const VAGUE='pinch(?:es)?|handfuls?|knobs?|splash(?:es)?|dash(?:es)?|sprigs?|drizzles?|squeezes?|bunch(?:es)?|glugs?|sprinkles?|dollops?';
+  let adj='',few='';
+  raw=raw.replace(new RegExp('^(?:(an?|one)\\s+)?(?:(good|generous|large|small|big|little|heaped|level|healthy)\\s+)?('+VAGUE+')\\b','i'),(m,a,ad,u)=>{if(!a&&!ad&&!/^(pinch|handful|knob|splash|dash|sprig|drizzle|squeeze|bunch|glug|sprinkle|dollop)$/i.test(u))return m;adj=ad||'';return '1 '+u});
+  raw=raw.replace(new RegExp('^a couple of\\s+(?=(?:'+VAGUE+')\\b)','i'),'2 ');
+  {const fm=new RegExp('^(a few|a little|some)\\s+('+VAGUE+')\\s+(?:of\\s+)?','i').exec(raw);if(fm){few=fm[1].toLowerCase()+' '+fm[2].toLowerCase();raw=raw.slice(fm[0].length)}}
+  /* "a piece of…" means one */
+  raw=raw.replace(/^an?\s+(?=(?:[\w-]+[- ]sized\s+|small\s+|large\s+|medium\s+|big\s+|\d+\s*(?:cm|mm|in|inch)\s+)?pieces?\b)/i,'1 ');
+  let s=raw.replace(/(\d)([½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])/g,'$1 $2');const o={raw:orig,q:null,q2:null,u:'',item:'',note:''};
   /* "butter, 4oz" → "4oz butter" */
   {const t=new RegExp('^([^\\d½¼¾⅓⅔⅛].*?),?\\s+('+Q_RE+')\\s*(oz|ounces?|lbs?|pounds?|g|kg|ml|l|cups?|tbsp|tsp)\\.?$','i').exec(s);if(t)s=t[2]+' '+t[3]+' '+t[1].replace(/,\s*$/,'')}
   s=s.replace(new RegExp('^('+Q_RE+')\\s*(g|kg|ml|l|oz|lb|lbs|tbsp|tsp|cups?)\\s*(-|–|—|to|or)\\s*('+Q_RE+')\\s*\\2\\b','i'),'$1-$4 $2');
@@ -1149,7 +1162,16 @@ function parseIng(line){let raw=String(line||'').replace(/\s+/g,' ').trim().repl
   if(alt){if(['oz','lb','cup','floz','stick','pint'].includes(o.u)&&o.q){const mq=numOf(alt[1]),mu=alt[2].toLowerCase();o.mq=[mq/o.q,mu]}s=s.slice(alt[0].length)}
   else s=s.replace(/^\s*\/\s*\d+(?:[.,]\d+)?\s*(?:oz|lb|fl ?oz|cups?)\b\.?/i,'');
   s=s.trim().replace(/^of\s+/i,'');
+  /* "2 pieces of ginger", "1 thumb-sized piece of ginger", "2cm piece of ginger" → unit piece, item ginger */
+  if(o.q!=null&&(o.u===''||o.u==='cm'||o.u==='inch')){const pc=/^((?:[\w-]+[- ]sized|small|large|medium|big|\d+(?:\.\d+)?\s*(?:cm|mm|in|inch(?:es)?))\s+)?pieces?\b\s*(?:of\s+)?/i.exec(s);
+    if(pc){let size=(pc[1]||'').trim();if(o.u==='cm'||o.u==='inch'){size=o.q+(o.u==='cm'?'cm':' inch');o.q=1;o.q2=null}if(o.x){o.x=0}o.u='piece';if(size)o.size=size;s=s.slice(pc[0].length)}}
   const c=s.indexOf(',');if(c>0){o.item=s.slice(0,c).trim();o.note=s.slice(c+1).trim()}else o.item=s;
+  /* "boneless, skinless chicken thighs": the name continues after the comma */
+  while(o.note&&/^(?:boneless|skinless|skin-on|fresh|large|small|ripe|unsalted|salted|smoked|unsmoked|free-range|organic|raw|cooked|whole|lean|thick|thin)$/i.test(o.item)){const i=o.note.indexOf(',');const nx=i<0?o.note:o.note.slice(0,i);o.item=o.item+' '+nx.trim();o.note=i<0?'':o.note.slice(i+1).trim()}
+  /* "(optional)" or ", optional" anywhere */
+  if(/\(optional\)/i.test(o.item)){opt=true;o.item=o.item.replace(/\s*\(optional\)\s*/i,' ').trim()}
+  if(/^optional$/i.test(o.note)){opt=true;o.note=''}else if(/(^|,\s*)optional(\s*,|$)/i.test(o.note)){opt=true;o.note=o.note.replace(/(^|,\s*)optional(\s*,|$)/i,'$1').replace(/^,\s*|,\s*$/g,'').trim()}
+  if(opt)o.opt=true;if(adj)o.adj=adj.toLowerCase();if(few)o.few=few;
   return o}
 /* cups by ingredient: grams per US cup */
 const CUP_G=[[/plain flour|all[- ]purpose|\bflour\b(?!.*(?:bread|wholemeal|whole ?wheat|corn))/,125],[/bread flour|strong.*flour/,130],[/wholemeal|whole ?wheat/,120],[/icing sugar|powdered sugar|confectioner/,120],[/brown sugar|muscovado|demerara/,220],[/caster|granulated|white sugar|^sugar|\bsugar\b/,200],
@@ -1163,15 +1185,24 @@ function toMetric(o,us){if(!o||o.h||o.q==null)return o;const it=(o.item||'').toL
   switch(o.u){case'oz':return LIQUID.test(it)&&!/cheese|chocolate|butter/.test(it)?f(us?29.57:28.41,'ml'):f(28.35,'g');case'lb':return f(453.6,'g');case'floz':return f(us?29.57:28.41,'ml');
     case'cup':{if(LIQUID.test(it)&&!/sour cream|cream cheese|ice cream/.test(it))return f(240,'ml');const d=CUP_G.find(([re])=>re.test(it));return d?f(d[1],'g'):f(240,'ml')}
     case'pint':return f(us?473:568,'ml');case'quart':return f(946,'ml');case'gallon':return f(3785,'ml');case'stick':return /butter/.test(it)?f(113,'g'):o;case'inch':return f(2.54,'cm');default:return o}}
-const ingsOf=r=>(r.ings||[]).map(o=>o&&o.raw&&!o.h?(parseIng(o.raw)||o):o);
+const ingsOf=r=>{let inOpt=false;return (r.ings||[]).map(o=>{if(o&&o.h){inOpt=/^(optional|to serve,? optional|optional extras?)\b/i.test(o.h);return o}const p=o&&o.raw?(parseIng(o.raw)||o):o;return p&&inOpt&&!p.opt?{...p,opt:'h'}:p})};
 const isUS=r=>(r.ings||[]).some(o=>o&&['cup','stick','quart'].includes(o.u))||/\.com\b/.test(r.src||'')&&!/bbcgoodfood|jamieoliver|deliciousmagazine|olivemagazine|waitrose|sainsburys|tesco|nigella/.test(r.src||'');
 function niceFrac(n){const w=Math.floor(n+1e-9),f=n-w;const opts=[[0,''],[.125,'⅛'],[.25,'¼'],[1/3,'⅓'],[.5,'½'],[2/3,'⅔'],[.75,'¾'],[1,'']];let best=opts[0];for(const o of opts)if(Math.abs(f-o[0])<Math.abs(f-best[0]))best=o;
   const W=best[0]===1?w+1:w;return (W?String(W):'')+(best[1]||'')||'0'}
 function fmtQ(n,u){if(n==null)return '';if(['g','ml'].includes(u)){if(n>=1000&&u==='g')return (Math.round(n/50)*50/1000).toString().replace(/\.0$/,'')+' ';if(n>=100)return String(Math.round(n/5)*5);if(n>=10)return String(Math.round(n));return String(Math.round(n*10)/10)}
   if(['kg','l'].includes(u))return String(Math.round(n*100)/100);if(['cm','mg'].includes(u))return String(Math.round(n));return niceFrac(n)}
+const VAGUE_U=new Set(['pinch','handful','knob','splash','dash','sprig','drizzle','squeeze','bunch','glug','sprinkle','dollop']);
 function unitShow(u,n,q){if(!u)return '';if(u==='g'&&n>=1000)return 'kg';const s=UNIT_SHOW[u];return Array.isArray(s)?s[(q!=null&&q>1)?1:0]:s}
-function ingText(o,k,metric,us){if(!o)return '';if(o.h)return o.h;let x={...o};if(k&&k!==1&&x.q!=null)x={...x,q:x.q*k,q2:x.q2!=null?x.q2*k:null};if(metric)x=toMetric(x,us);if(x.q!=null&&x.u==='l'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'ml'};if(x.q!=null&&x.u==='kg'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'g'};
-  if(x.q==null)return metric?inlineMetric(o.raw||x.item,us):(o.raw||x.item);const u=x.u;let q=fmtQ(x.q,u).trim()+(x.q2!=null?'–'+fmtQ(x.q2,u).trim():''),us_=unitShow(u,x.q,x.q2!=null?x.q2:x.q);
+function ingText(o,k,metric,us){if(!o)return '';if(o.h)return o.h;const t=ingText0(o,k,metric,us);return o.opt===true?t+' (optional)':t}
+function ingText0(o,k,metric,us){let x={...o};if(k&&k!==1&&x.q!=null)x={...x,q:x.q*k,q2:x.q2!=null?x.q2*k:null};if(metric)x=toMetric(x,us);if(x.q!=null&&x.u==='l'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'ml'};if(x.q!=null&&x.u==='kg'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'g'};
+  if(x.few)return `${x.few} of ${x.item}${x.note?', '+x.note:''}`;
+  if(x.q==null)return metric?inlineMetric(o.raw||x.item,us):(o.raw||x.item);
+  if(VAGUE_U.has(x.u)){const one=x.q===1&&x.q2==null;const n=one?(x.adj&&/^[aeiou]/.test(x.adj)?'an':'a'):`${fmtQ(x.q,'').trim()}${x.q2!=null?'–'+fmtQ(x.q2,'').trim():''}`;
+    return `${n} ${x.adj?x.adj+' ':''}${unitShow(x.u,x.q,x.q2!=null?x.q2:x.q)} of ${metric?inlineMetric(x.item,us):x.item}${x.note?', '+x.note:''}`.replace(/\s+/g,' ').trim()}
+  if(x.u==='piece'){const many=(x.q2!=null?x.q2:x.q)>1;let sz=x.size||'';if(metric)sz=sz.replace(/(\d+(?:\.\d+)?)\s*(?:in|inch|inches)\b/i,(m,n)=>(Math.round(n*2.54*2)/2)+"cm");
+    const n=`${fmtQ(x.q,'').trim()}${x.q2!=null?'–'+fmtQ(x.q2,'').trim():''}`,numSz=/^\d/.test(sz);
+    return `${numSz?(many?n+' × ':''):n+' '}${sz?sz+' ':''}${many?'pieces':'piece'} of ${metric?inlineMetric(x.item,us):x.item}${x.note?', '+x.note:''}`.replace(/\s+/g,' ').trim()}
+  const u=x.u;let q=fmtQ(x.q,u).trim()+(x.q2!=null?'–'+fmtQ(x.q2,u).trim():''),us_=unitShow(u,x.q,x.q2!=null?x.q2:x.q);
   if(u==='g'&&Math.max(x.q,x.q2||0)>=1000){const kg=n=>String(Math.round(n/50)*50/1000);q=kg(x.q)+(x.q2!=null?'–'+kg(x.q2):'');us_='kg'}
   const itm=metric?inlineMetric(x.item,us):x.item,nt=metric&&x.note?inlineMetric(x.note,us):x.note;
   return `${q}${x.x&&!u?' ×':''}${us_?(GLUED.has(u)||u==='g'?'':' ')+us_:''} ${itm}${nt?', '+nt:''}`.replace(/ \s?kg/,'kg').replace(/\s+/g,' ').trim()}
@@ -1263,7 +1294,7 @@ function kitchenList(q,tag,cu,ty){const w=norm(q||'').split(' ').filter(Boolean)
 function vKitchen(){const rd=getRDraft();
   return `<div class="head"><h1>Kitchen</h1></div>
   ${rd?`<section class="panel"><div class="spb" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Unsaved recipe:</b> ${esc(rd.form.title||rd.draft.title||'Untitled')} <span class="small muted">· ${esc(fmtD(new Date(rd.at).toISOString().slice(0,10)))}</span></span><span style="display:flex;gap:8px"><button class="btn sm pri" data-act="rdraftopen">Carry on</button><button class="btn sm" data-act="rdraftdel">Discard</button></span></div></section>`:''}
-  ${kTabs()}<div id="kbody">${kBody()}</div>`}
+  ${['recipes','pantry'].includes(view.ktab||'recipes')?tidyBanner():''}${kTabs()}<div id="kbody">${kBody()}</div>`}
 function kRecipes(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();const cus=[...new Set(recipes().map(r=>r.cuisine).filter(Boolean))].sort();const tys=RTYPES.filter(([k])=>recipes().some(r=>r.rtype===k));
   return `  <section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">Recipes <small>${recipes().length}</small></h3>
     <select id="ksort" class="sortsel" aria-label="Sort recipes"><option value="new" ${(view.ksort||'new')==='new'?'selected':''}>Newest first</option><option value="az" ${view.ksort==='az'?'selected':''}>A–Z</option><option value="quick" ${view.ksort==='quick'?'selected':''}>Quickest first</option><option value="stale" ${view.ksort==='stale'?'selected':''}>Not made lately</option><option value="most" ${view.ksort==='most'?'selected':''}>Made most</option></select></div>
@@ -1365,7 +1396,7 @@ function saveRecipe(fd){const s=view.sheet,old=s.id&&S.recipes[s.id];const id=ol
   const r={...(old||{}),id,title:String(fd.get('title')||'').trim()||'Untitled',serves:+fd.get('serves')||0,prep:+fd.get('prep')||0,cook:+fd.get('cook')||0,total:old&&old.total&&!(+fd.get('prep')||+fd.get('cook'))?old.total:(d.total||0),
     ings,steps,rtype:String(fd.get('rtype')||''),cuisine:cap(fd.get('cuisine')),tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||d.img||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
   if(!imgIn&&old&&old.img&&!/^data:/.test(old.img)&&d.img===undefined)r.img=old.img;
-  put('recipes',r);clearRDraft();view.sheet={kind:'recipe',id};renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
+  put('recipes',r);clearRDraft();{const nk=[...new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw)).filter(c=>!c.known&&c.key&&!SKIP_ING.test(c.key)).map(c=>c.key))];view.sheet=nk.length?{kind:'tidy',only:nk,intro:'recipe',then:id}:{kind:'recipe',id}}renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
 /* ===================== Kitchen: plan & shopping ===================== */
 /* meals:    {id,d:'YYYY-MM-DD',slot:'lunch'|'dinner',rid?,text?,serves?}
    shop:     {id,name,key,q:'200g + 1 tbsp',aisle,done,src:'own'|'plan'|'check',wk?,for:[titles]}
@@ -1390,8 +1421,11 @@ const AISLE_RULES=[
  ['veg',/\b(onions?|garlic|potato(?:es)?|carrots?|tomato(?:es)?|peppers?|courgettes?|aubergines?|mushrooms?|spinach|lettuce|salad|cucumbers?|lemons?|limes?|apples?|bananas?|oranges?|berr(?:y|ies)|strawberr|raspberr|blueberr|ginger|chill(?:i|ies)|celery|leeks?|broccoli|cauliflower|cabbage|kale|avocados?|shallots?|squash|peas|beansprouts|coriander|parsley|basil|mint|thyme|rosemary|dill|chives|sage|tarragon|fruit|grapes|mangos?|mangoes|pears?|beetroot|radish|fennel|asparagus|corn|green beans|rocket|watercress|pak choi|bok choy|lemongrass|plums?|peaches|nectarines|melon|pineapple|kiwi|herbs|swede|parsnips?|turnips?|sprouts|chard|edamame|cherry tomatoes)/],
  ['snacks',/\b(crisps|biscuits|sweets|popcorn|cereal bars?|flapjack)/],
  ['drinks',/\b(wine|beer|cider|juice|coffee|tea|sparkling water|tonic|cordial|lemonade|cola|squash)\b/]];
+/* singular form of one word, so plurals always match: tomatoes→tomato, chillies→chilli, berries→berry, leaves→leaf, bunches→bunch */
+const SING_X={leaves:'leaf',halves:'half',loaves:'loaf',knives:'knife',chillies:'chilli',chilies:'chili',chiles:'chile',potatoes:'potato',tomatoes:'tomato',mangoes:'mango',mangos:'mango',avocados:'avocado',anchovies:'anchovy',cloves:'clove',olives:'olive',chives:'chives',lentils:'lentil',oats:'oats',peas:'peas',chickpeas:'chickpeas',beans:'beans',greens:'greens',noodles:'noodles',molasses:'molasses',hummus:'hummus',houmous:'houmous',couscous:'couscous',asparagus:'asparagus',swiss:'swiss',grass:'grass',cress:'cress',sprouts:'sprouts',breadcrumbs:'breadcrumbs',crumbs:'crumbs',flakes:'flakes',seeds:'seeds',herbs:'herbs',nuts:'nuts',grapes:'grapes',berries:'berries',raisins:'raisins',sultanas:'sultanas',capers:'capers',sardines:'sardine',prawns:'prawns',sausages:'sausages',eggs:'eggs',sweets:'sweets',crisps:'crisps',chips:'chips',oats:'oats'};
+const sing=w=>{if(w.length<=3)return w;if(SING_X[w]!=null)return SING_X[w];if(/llies$/.test(w))return w.slice(0,-2);if(/ies$/.test(w))return w.slice(0,-3)+'y';if(/(ch|sh|x|ss)es$/.test(w))return w.slice(0,-2);if(/oes$/.test(w))return w.slice(0,-2);if(/[^su]s$/.test(w))return w.slice(0,-1);return w};
 const shopKey=s=>{let k=String(s||'').toLowerCase().replace(/\(.*?\)/g,' ').replace(/,.*$/,'').replace(/\b(finely|roughly|thinly|freshly|large|small|medium|big|ripe|fresh|good quality|good|organic|free[- ]range|a handful of|handful|bunch of|knob of|pinch of|of|extra)\b/g,' ').replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
-  return k.split(' ').map(w=>w.length>3&&/oes$/.test(w)?w.slice(0,-2):w.length>3&&/ies$/.test(w)?w.slice(0,-3)+'y':w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w).join(' ')};
+  return k.split(' ').map(sing).join(' ')};
 const prettyName=s=>{const t=String(s||'').replace(/\(.*?\)/g,' ').replace(/,.*$/,'').replace(/\b(finely|roughly|thinly|freshly|good quality|a handful of|bunch of|knob of|pinch of)\b/gi,' ').replace(/\s+/g,' ').trim();return t?t[0].toUpperCase()+t.slice(1):''};
 function guessAisle(name){const k=shopKey(name);const m=S.aislemap&&S.aislemap['a:'+k];if(m)return m.aisle;const t=' '+String(name||'').toLowerCase()+' ';for(const [a,re] of AISLE_RULES)if(re.test(t))return a;return 'other'}
 const SKIP_ING=/^(water|boiling water|cold water|warm water|hot water|ice|ice cubes|tap water)$/;
@@ -1451,7 +1485,7 @@ function toPlanSheet(){const s=view.sheet,r=S.recipes[s.rid];const t=today();con
 function fmtAmt(n,u){if(u==='g'&&n>=1000)return (Math.round(n/50)*50/1000)+'kg';if(u==='ml'&&n>=1000)return (Math.round(n/50)*50/1000)+'l';const v=u==='g'||u==='ml'?fmtQ(n,u).trim():fmtQ(n,u);return v+(u?(u==='g'||u==='ml'?'':' ')+u:'')}
 /* amount or range for the shopping list: "200–250g", "2–3 tins", "1–1.5kg" */
 function fmtRange(lo,hi,u){if(hi==null||Math.abs(hi-lo)<1e-9)hi=lo;
-  if(u.startsWith('~')){const a=Math.ceil(lo-0.01),b=Math.ceil(hi-0.01);const w=u.slice(1)+(b>1?'s':'');return (a===b?a:a+'–'+b)+' '+w}
+  if(u.startsWith('~')){const a=Math.ceil(lo-0.01),b=Math.ceil(hi-0.01);const w=u.slice(1)+(b>1?(/(ch|sh|s|x)$/.test(u)?'es':'s'):'');return (a===b?a:a+'–'+b)+' '+w}
   if(u===''){const a=Math.ceil(lo-0.01),b=Math.ceil(hi-0.01);return a===b?String(a):a+'–'+b}
   if(hi===lo)return fmtAmt(lo,u);
   if((u==='g'||u==='ml')&&hi>=1000){const k=n=>String(Math.round(n/50)*50/1000);return k(lo)+'–'+k(hi)+(u==='g'?'kg':'l')}
@@ -1459,24 +1493,24 @@ function fmtRange(lo,hi,u){if(hi==null||Math.abs(hi-lo)<1e-9)hi=lo;
 function buildList(){const m=curWeek(),t=today(),from=m<t?t:m,to=addD(m,6);const need={},checks={};
   const isStaple=k=>inPantry(k);
   for(const x of Object.values(S.meals||{})){if(x.d<from||x.d>to||!x.rid)continue;const r=S.recipes[x.rid];if(!r)continue;const us=isUS(r);const k=x.serves&&r.serves?x.serves/r.serves:1;
-    for(const o0 of r.ings||[]){if(!o0||o0.h)continue;const p=o0.raw?parseIng(o0.raw)||o0:o0;if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||o0.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const key=shopKey(name);if(!key||SKIP_ING.test(key))continue;
+    for(const p of ingsOf(r)){if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||p.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const cn=canon(name);name=cn.name;const key=cn.key;if(!key||SKIP_ING.test(key))continue;
       const st=isStaple(key);if(st){(checks[st.key]=checks[st.key]||{name:st.name,for:new Set()}).for.add(r.title);continue}
-      const e=need[key]=need[key]||{name,amts:{},for:new Set(),noq:false};e.for.add(r.title);
-      if(o.q==null){e.noq=true;continue}let q=o.q*k,u=cont?'~'+cont:(o.u||'');if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(o.x&&!u){u=''}const q2=o.q2!=null?o.q2*k*(u==='g'&&o.u==='kg'||u==='ml'&&o.u==='l'?1000:1):q;const a=e.amts[u]=e.amts[u]||[0,0];a[0]+=q;a[1]+=q2}}
+      const e=need[key]=need[key]||{name,amts:{},for:new Set(),noq:false,req:false};e.for.add(r.title+(p.opt?' (optional)':''));if(!p.opt)e.req=true;
+      if(o.q==null||(VAGUE_U.has(o.u)&&o.u!=='bunch')){e.noq=true;continue}let q=o.q*k,u=cont?'~'+cont:o.u==='piece'||o.u==='bunch'?'~'+o.u:(o.u||'');if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(o.x&&!u){u=''}const q2=o.q2!=null?o.q2*k*(u==='g'&&o.u==='kg'||u==='ml'&&o.u==='l'?1000:1):q;const a=e.amts[u]=e.amts[u]||[0,0];a[0]+=q;a[1]+=q2}}
   return {need,checks,wk:m}}
 function makeList(){const {need,checks,wk}=buildList();const old=Object.values(S.shop||{}).filter(x=>x.wk===wk&&(x.src==='plan'||x.src==='check'));
   const doneKeys=new Set(old.filter(x=>x.done).map(x=>x.key));for(const x of old)if(!x.done){delete S.shop[x.id];S.del[x.id]=now()}
   let n=0,c=0;S.shop=S.shop||{};
   for(const [key,e] of Object.entries(need)){if(doneKeys.has(key))continue;const q=Object.entries(e.amts).map(([u,[lo,hi]])=>fmtRange(lo,hi,u)).join(' + ');
-    put('shop',{id:uid(),name:e.name,key,q,aisle:guessAisle(e.name),done:false,src:'plan',wk,for:[...e.for]},true);n++}
+    put('shop',{id:uid(),name:e.name,key,q,aisle:guessAisle(e.name),done:false,src:'plan',wk,for:[...e.for],...(e.req?{}:{opt:1})},true);n++}
   for(const [key,e] of Object.entries(checks)){put('shop',{id:uid(),name:e.name,key,q:'',aisle:'check',done:false,src:'check',wk,for:[...e.for]},true);c++}
   persist();view.ktab='shop';renderAll();toast(`${n} item${n===1?'':'s'} added${c?` · ${c} staple${c===1?'':'s'} to check`:''}`)}
 function addShop(text,aisle){const raw=String(text||'').trim();if(!raw)return;const p=parseIng(raw);let name=raw,q='';
   if(p&&!p.h&&p.q!=null&&p.item){const o=toMetric(p,false);name=prettyName(o.item);let u=o.u||'',lo=o.q,hi=o.q2;if(u==='kg'){lo*=1000;hi=hi!=null?hi*1000:hi;u='g'}if(u==='l'){lo*=1000;hi=hi!=null?hi*1000:hi;u='ml'}q=fmtRange(lo,hi,u)}else name=prettyName(raw)||raw;
-  const key=shopKey(name);const ex=Object.values(S.shop||{}).find(x=>!x.done&&x.key===key&&x.src!=='check');
+  {const cn=canon(name);if(cn.known)name=cn.name}const key=canon(name).key;const ex=Object.values(S.shop||{}).find(x=>!x.done&&x.key===key&&x.src!=='check');
   if(ex&&!q){toast(name+' is already on the list');return}
   put('shop',{id:uid(),name,key,q,aisle:aisle||guessAisle(name),done:false,src:'own',for:[]},true)}
-function shopRow(x){return `<div class="li"><button class="check" role="checkbox" aria-checked="${!!x.done}" aria-label="Got ${esc(x.name)}" data-kp="sdone" data-id="${esc(x.id)}"></button><button class="grow ${x.done?'done-t':''}" style="background:none;border:0;text-align:left;padding:0;color:inherit;font:inherit" data-kp="sedit" data-id="${esc(x.id)}">${esc(x.name)}${x.q?` <span class="sq">${esc(x.q)}</span>`:''}${x.for&&x.for.length?`<span class="meta" style="display:block">for ${esc(x.for.join(', '))}</span>`:''}</button></div>`}
+function shopRow(x){return `<div class="li${x.opt?' sopt':''}"><button class="check" role="checkbox" aria-checked="${!!x.done}" aria-label="Got ${esc(x.name)}" data-kp="sdone" data-id="${esc(x.id)}"></button><button class="grow ${x.done?'done-t':''}" style="background:none;border:0;text-align:left;padding:0;color:inherit;font:inherit" data-kp="sedit" data-id="${esc(x.id)}">${esc(x.name)}${x.q?` <span class="sq">${esc(x.q)}</span>`:''}${x.for&&x.for.length?`<span class="meta" style="display:block">for ${esc(x.for.join(', '))}</span>`:''}</button></div>`}
 function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x.done&&x.src!=='check'),got=all.filter(x=>x.done&&x.src!=='check'),chk=all.filter(x=>x.src==='check');
   const food=open.filter(x=>x.aisle!=='beauty'),beauty=open.filter(x=>x.aisle==='beauty');
   const byAisle=AISLES.filter(a=>a[0]!=='beauty').map(([k,l])=>[l,food.filter(x=>(AISLES.some(a=>a[0]===x.aisle)?x.aisle:'other')===k).sort((a,b)=>a.name.localeCompare(b.name))]).filter(([,xs])=>xs.length);
@@ -1602,34 +1636,49 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset
             ready only: have,want,unit,bb:'YYYY-MM-DD',per?(scales with people)} */
 const ZONES=[['fridge','Fridge'],['freezer','Freezer'],['cupboard','Cupboard'],['spices','Spice rack'],['toiletries','Toiletries & beauty'],['ready','Be Ready']];
 const FOODZ=z=>!['ready','toiletries'].includes(z);
+const TPLACES=['Nottingham','Zelda'];
+const tPlaces=()=>[...new Set([...TPLACES,...pantry('toiletries').map(x=>x.loc).filter(Boolean)])];
 const pantry=z=>Object.values(S.pantry||{}).filter(x=>!z||x.zone===z);
 const ST_NEXT={have:'low',low:'out',out:'have'},ST_LBL={have:'Have',low:'Low',out:'Out'};
 const zoneFromAisle=a=>a==='frozen'?'freezer':a==='herbs'?'spices':['meat','dairy','veg'].includes(a)?'fridge':a==='beauty'?'toiletries':['household','check'].includes(a)?null:'cupboard';
-const pMatch=(key,x)=>x.key===key||(' '+key+' ').includes(' '+x.key+' ')||(' '+x.key+' ').includes(' '+key+' ');
+/* exact match on the standard name (plurals already folded together) */
+const pKey=x=>canon(x.name).key;
+const pMatch=(key,x)=>pKey(x)===key;
 const inPantry=key=>pantry().find(x=>FOODZ(x.zone)&&x.st!=='out'&&pMatch(key,x));
 const readyPeople=()=>Math.max(1,cfg.readyPeople||1);
 const readyWant=x=>x.per?Math.ceil((x.want||1)*readyPeople()):(x.want||1);
 const daysTo=iso=>iso?Math.round((new Date(iso+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5):null;
 const READY_KIT=[['Bottled water',9,'litres',1],['Tinned meat or fish',3,'tins',1],['Tinned vegetables or beans',3,'tins',1],['Tinned fruit',2,'tins',1],['Ready-to-eat soup or meals',2,'tins',1],['Crackers or oatcakes',1,'packs',1],['Dried fruit',1,'bags',1],['Nuts',1,'bags',1],['Cereal bars',3,'bars',1],['Long-life (UHT) milk',1,'cartons',0],['Peanut butter',1,'jars',0],['Manual tin opener',1,'',0]];
 /* staples move into the pantry as "always keep" cupboard items (same id on every device, so no doubles) */
-function migrateStaples(){const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
+function migrateStaples(){/* pantry food uses standard names */let ch=0;for(const x of Object.values(S.pantry||{})){if(!FOODZ(x.zone))continue;const c=canon(x.name);if(c.known&&(x.name!==c.name||x.key!==c.key)){x.name=c.name;x.key=c.key;x.u=now();ch=1}}if(ch)persist();
+  const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
   for(const x of st){const id='p_'+x.id;if(!S.pantry[id]&&!S.del[id])S.pantry[id]={id,name:x.name,key:x.key,zone:'cupboard',st:'have',keep:1,u:now()};delete S.staples[x.id];S.del[x.id]=now()}persist()}
 
 function pRow(x){const z=x.zone,age=x.since?daysTo(x.since):null;const meta=[x.keep?'Always keep':'',z==='freezer'&&x.since?`in since ${fmtDate(x.since)}`:'',z==='fridge'&&x.since&&age<=-4&&x.st!=='out'?`<span class="over">bought ${ago(x.since)}</span>`:'',z==='freezer'&&x.n?`${x.n} portion${x.n===1?'':'s'}`:''].filter(Boolean).join(' · ');
-  const onList=Object.values(S.shop||{}).some(s=>!s.done&&s.key===x.key&&s.src!=='check');
+  const onList=Object.values(S.shop||{}).some(s=>!s.done&&s.key===x.key&&s.src!=='check'&&(!x.loc||!(s.for||[]).length||(s.for||[]).includes(x.loc)));
   return `<div class="li${x.st==='out'?' pout':''}"><button class="stpill st-${x.st}" data-kp="pst" data-id="${esc(x.id)}" aria-label="${esc(x.name)}: ${ST_LBL[x.st]}, tap to change">${ST_LBL[x.st]}</button><button class="grow plain" data-kp="pedit" data-id="${esc(x.id)}">${esc(x.name)}${meta?`<span class="meta" style="display:block">${meta}</span>`:''}</button>${x.st!=='have'?(onList?'<span class="small muted">on list</span>':`<button class="btn sm" data-kp="plist" data-id="${esc(x.id)}">Add to list</button>`):''}</div>`}
 function readyRow(x){const w=readyWant(x),h=x.have||0,d=daysTo(x.bb);const warn=d!=null&&d<=60;const u=w===1?(x.unit||'').replace(/(?<=[^s])s$/,''):(x.unit||'');
   return `<div class="li"><button class="grow plain" data-kp="pedit" data-id="${esc(x.id)}">${esc(x.name)}<span class="meta" style="display:block">${h>=w?'✓ ':''}${h} of ${w}${u?' '+esc(u):''}${x.bb?` · ${warn?`<span class="over">${d<0?'past its date':'use by'} ${esc(fmtDate(x.bb))}</span>`:'use by '+esc(fmtDate(x.bb))}`:''}</span></button>
   <div class="rstep"><button class="btn sm" data-kp="rhave" data-d="-1" data-id="${esc(x.id)}" aria-label="One fewer">−</button><button class="btn sm" data-kp="rhave" data-d="1" data-id="${esc(x.id)}" aria-label="One more">+</button></div></div>`}
+function toiletriesSec(){const all=pantry('toiletries');const srt=xs=>xs.sort((a,b)=>(a.st==='out')-(b.st==='out')||a.name.localeCompare(b.name));
+  const block=(loc,label)=>{const xs=srt(all.filter(x=>(x.loc||'')===loc));return `<div class="tplace">${label?`<div class="aisle small muted">${esc(label)}</div>`:''}
+    ${loc?`<form data-kpf="padd" data-zone="toiletries" data-loc="${esc(loc)}" class="form addrow"><input type="text" name="t" placeholder="Add for ${esc(loc)}, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>`:'<p class="small muted">Tap one to choose where it’s kept.</p>'}
+    ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}</div>`};
+  const unsorted=all.filter(x=>!x.loc);
+  const tabs=[...tPlaces().map(l=>[l,l]),...(unsorted.length?[['','Not sorted']]:[])];if(!tabs.some(t=>t[0]===view.tloc))view.tloc=tabs[0][0];
+  const need=l=>all.filter(x=>(x.loc||'')===l&&x.st!=='have').length;
+  return `<section class="toilsec"><h3>Toiletries & beauty <small>${all.filter(x=>x.st!=='out').length}</small></h3>
+  <div class="chips" role="tablist">${tabs.map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${view.tloc===k}" data-kp="tloc" data-t="${esc(k)}">${esc(l)}${need(k)?` <small class="lowdot">${need(k)} low</small>`:''}</button>`).join('')}</div>
+  ${block(view.tloc,'')}</section>`}
 function vPantry(){const t=today();
   const zone=(z,l,hint)=>{const xs=pantry(z).sort((a,b)=>(a.st==='out')-(b.st==='out')||(b.keep?1:0)-(a.keep?1:0)||a.name.localeCompare(b.name));
     return `<section><h3>${l} <small>${xs.filter(x=>x.st!=='out').length}</small></h3>
-    <form data-kpf="padd" data-zone="${z}" class="form addrow"><input type="text" name="t" placeholder="${hint}" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
+    <form data-kpf="padd" data-zone="${z}" class="form addrow"><input type="text" name="t" placeholder="${hint}" autocomplete="off" enterkeyhint="done" ${FOODZ(z)?'list="canonlist"':''}><button class="btn">Add</button></form>
     ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}
     ${z==='spices'?(()=>{const have=new Set(xs.map(x=>x.key));const sug=['Salt','Black pepper','Smoked paprika','Ground cumin','Ground coriander','Turmeric','Chilli flakes','Cinnamon','Dried oregano','Garam masala','Bay leaves','Nutmeg'].filter(x=>!have.has(shopKey(x)));return sug.length?`<div class="chiplbl small muted">Quick add</div><div class="chips">${sug.map(x=>`<button class="chip" data-kp="spquick" data-t="${x}">+ ${x}</button>`).join('')}</div>`:''})():''}</section>`};
   const rd=pantry('ready').sort((a,b)=>a.name.localeCompare(b.name));const ok=rd.filter(x=>(x.have||0)>=readyWant(x)).length;const exp=rd.filter(x=>x.bb&&daysTo(x.bb)<=60).length;
-  return `<div class="ptop"><button class="btn pri" data-kp="cancook">What can I make?</button><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>
-  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}${zone('spices','Spice rack','Add a spice, e.g. smoked paprika')}${zone('toiletries','Toiletries & beauty','Add toiletries, e.g. shampoo')}
+  return `<datalist id="canonlist">${canonNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="ptop"><button class="btn pri" data-kp="cancook">What can I make?</button><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>
+  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}${zone('spices','Spice rack','Add a spice, e.g. smoked paprika')}${toiletriesSec()}
   <section class="readysec"><h3>Be Ready <small>${rd.length?`${ok} of ${rd.length} stocked`:'emergency supplies'}</small></h3>
     <p class="small muted">Food and water to last 3 days without power, water or shops: food that needs no cooking or fridge, and 3 litres of water per person per day. Stock what you’d normally eat and swap things in before their dates.</p>
     <div class="servrow"><span class="small muted">For</span><button class="btn sm" data-kp="rpeople" data-d="-1" aria-label="Fewer people">−</button><b>${readyPeople()} ${readyPeople()===1?'person':'people'}</b><button class="btn sm" data-kp="rpeople" data-d="1" aria-label="More people">+</button></div>
@@ -1643,6 +1692,7 @@ function pEditSheet(){const x=S.pantry[view.sheet.id];if(!x)return '';const r=x.
   ${r?`<label class="f">Have<input type="number" name="have" min="0" inputmode="numeric" value="${x.have||0}"></label><label class="f">Want${x.per?' per person':''}<input type="number" name="want" min="0" inputmode="decimal" step="any" value="${x.want||1}"></label><label class="f">Unit<input type="text" name="unit" value="${esc(x.unit||'')}" placeholder="tins, litres…"></label>
     <label class="f">Use by<input type="date" name="bb" value="${esc(x.bb||'')}"></label><label class="chk" style="flex-basis:100%"><input type="checkbox" name="per" ${x.per?'checked':''}> Scale with the number of people</label>`
   :`<label class="f">Where<select name="zone">${ZONES.filter(z=>z[0]!=='ready').map(([k,l])=>`<option value="${k}" ${x.zone===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    ${x.zone==='toiletries'?`<label class="f">Kept at<input type="text" name="loc" list="tplaces" value="${esc(x.loc||'')}" placeholder="e.g. Nottingham"><datalist id="tplaces">${tPlaces().map(l=>`<option value="${esc(l)}">`).join('')}</datalist></label>`:''}
     ${x.zone==='freezer'?`<label class="f">Portions<input type="number" name="n" min="0" inputmode="numeric" value="${x.n||''}" placeholder="optional"></label>`:''}
     <label class="f">${x.zone==='freezer'?'In since':x.zone==='toiletries'?'Opened':'Bought'}<input type="date" name="since" value="${esc(x.since||'')}"></label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" name="keep" ${x.keep?'checked':''}> Always keep in (a staple, so it isn’t added from the plan)</label>`}
@@ -1650,34 +1700,38 @@ function pEditSheet(){const x=S.pantry[view.sheet.id];if(!x)return '';const r=x.
 
 /* what can I make with what's in */
 function canCookList(use){const out=[];
-  for(const r of recipes()){const ings=ingsOf(r).filter(o=>o&&!o.h);if(!ings.length)continue;let have=0,used=[],miss=[];
-    for(const o of ings){const name=prettyName(o.item||o.raw);const key=shopKey(name);if(!key||SKIP_ING.test(key)){have++;continue}const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
+  for(const r of recipes()){const ings=ingsOf(r).filter(o=>o&&!o.h&&!o.opt);if(!ings.length)continue;let have=0,used=[],miss=[];
+    for(const o of ings){const cn=canon(o.item||o.raw);const name=cn.name;const key=cn.key;if(!key||SKIP_ING.test(key)){have++;continue}const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
     out.push({r,have,total:ings.length,used:[...new Set(used)],miss})}
   return out.sort((a,b)=>b.used.length-a.used.length||a.miss.length-b.miss.length||b.have/b.total-a.have/a.total).filter(x=>x.have>0)}
-function canCookSheet(){const s=view.sheet;s.use=s.use||new Set();const fr=pantry().filter(x=>FOODZ(x.zone)&&!x.keep&&x.st!=='out').sort((a,b)=>(a.since||'9').localeCompare(b.since||'9'));
-  const list=canCookList(s.use);
+function canCookSheet(){const list=canCookList(new Set());
   return `<div class="sh-top"><span></span><span class="small muted">What can I make?</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  ${fr.length?`<div class="chiplbl small muted">Use up (tap to put first)</div><div class="chips">${fr.map(x=>`<button class="chip" aria-pressed="${s.use.has(x.id)}" data-kp="cuse" data-id="${esc(x.id)}">${esc(x.name)}${x.zone==='fridge'&&x.since&&daysTo(x.since)<=-4?' ·  old':''}</button>`).join('')}</div>`:''}
   ${!pantry().length?'<div class="empty">Your pantry is empty. Add what’s in your fridge and cupboards first.</div>':list.length?`<div class="list">${list.slice(0,40).map(x=>`<button class="li plain" style="width:100%;text-align:left" data-kp="dopen" data-id="${esc(x.r.id)}"><span class="grow"><b>${esc(x.r.title)}</b><span class="meta" style="display:block">${x.miss.length?`Have ${x.have} of ${x.total} · need ${esc(x.miss.slice(0,4).join(', '))}${x.miss.length>4?'…':''}`:'You have everything'}${x.used.length?` · uses ${esc(x.used.join(', '))}`:''}</span></span>${x.miss.length?'':'<span class="small" style="color:var(--acc)">✓</span>'}</button>`).join('')}</div>`:'<div class="empty">None of your recipes use what you have in yet.</div>'}`}
 
 /* after "Cooked it": which pantry things did it use up? */
-function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>shopKey(prettyName(o.item||o.raw))).filter(Boolean));
+function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>canon(o.item||o.raw).key).filter(Boolean));
   const xs=pantry().filter(x=>FOODZ(x.zone)&&!x.keep&&[...keys].some(k=>pMatch(k,x)));if(!xs.length)return '';
   return `<div><div class="chiplbl small muted">Used anything up?</div><div class="chips">${xs.map(x=>`<button type="button" class="chip" aria-pressed="${x.st==='out'}" data-kp="pusedup" data-id="${esc(x.id)}">${esc(x.name)}${x.st==='out'?' · out':''}</button>`).join('')}</div></div>`}
 
-function pAdd(z,text){const raw=String(text||'').trim();if(!raw)return;const name=prettyName(raw)||raw;const key=shopKey(name);S.pantry=S.pantry||{};
+function pAdd(z,text,loc){const raw=String(text||'').trim();if(!raw)return;let name=prettyName(raw)||raw;if(FOODZ(z)){const cn=canon(name);if(cn.known)name=cn.name}const key=FOODZ(z)?canon(name).key:shopKey(name);S.pantry=S.pantry||{};
   if(z==='ready'){put('pantry',{id:uid(),name,key,zone:'ready',have:0,want:1,unit:'',per:0},true);return}
-  const ex=pantry().find(x=>x.zone===z&&x.key===key);if(ex){ex.st='have';ex.since=today();put('pantry',ex,true);return}
-  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today()},true)}
-function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key&&(p.zone==='toiletries')===(z==='toiletries'));
+  const ex=pantry().find(x=>x.zone===z&&x.key===key&&(z!=='toiletries'||(x.loc||'')===(loc||'')));if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(z))ex.since=today();put('pantry',ex,true);return}
+  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today(),...(z==='toiletries'&&loc?{loc}:{})},true)}
+function toilToPantry(x){const places=(x.for||[]).filter(f=>tPlaces().includes(f));const mine=pantry('toiletries').filter(p=>p.key===x.key);
+  const targets=places.length?places:mine.filter(p=>p.st!=='have').map(p=>p.loc||'');const list=targets.length?targets:(mine.length?[]:['']);
+  for(const loc of list)pAdd('toiletries',x.name,loc)}
+function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z==='toiletries'){toilToPantry(x);n++}else if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key&&(p.zone==='toiletries')===(z==='toiletries'));
   if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(ex.zone))ex.since=today();put('pantry',ex,true)}else put('pantry',{id:uid(),name:x.name,key:x.key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today()},true);n++}
   delete S.shop[x.id];S.del[x.id]=now()}persist();return n}
 
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp,id=b.dataset.id,s=view.sheet;
   switch(a){
   case'pst':{const x=S.pantry[id];if(x){x.st=ST_NEXT[x.st]||'have';if(x.st==='have'&&x.zone==='fridge')x.since=today();put('pantry',x,true);persist();kRefresh()}break}
-  case'plist':{const x=S.pantry[id];if(x){addShop(x.name,x.zone==='toiletries'?'beauty':null);persist();kRefresh();toast(x.name+' added to the list')}break}
+  case'plist':{const x=S.pantry[id];if(x&&x.zone==='toiletries'&&x.loc){const ex=Object.values(S.shop||{}).find(s=>!s.done&&s.key===x.key&&s.src!=='check');
+      if(ex){ex.for=[...new Set([...(ex.for||[]),x.loc])];const np=ex.for.filter(f=>tPlaces().includes(f)).length;if(np>1&&(!ex.q||/^\d+$/.test(ex.q)))ex.q=String(np);put('shop',ex,true)}else put('shop',{id:uid(),name:x.name,key:x.key,q:'',aisle:'beauty',done:false,src:'own',for:[x.loc]},true);persist();kRefresh();toast(`${x.name} added to the list for ${x.loc}`);break}
+    if(x){addShop(x.name,x.zone==='toiletries'?'beauty':null);persist();kRefresh();toast(x.name+' added to the list')}break}
   case'pedit':openSheet({kind:'pedit',id});break;
+  case'tloc':view.tloc=b.dataset.t;kRefresh();break;
   case'spquick':pAdd('spices',b.dataset.t);persist();kRefresh();break;
   case'pdel':{if(S.pantry[id]){delete S.pantry[id];S.del[id]=now();persist()}closeSheet();break}
   case'rhave':{const x=S.pantry[id];if(x){x.have=Math.max(0,(x.have||0)+ +b.dataset.d);put('pantry',x,true);persist();kRefresh()}break}
@@ -1691,11 +1745,351 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'mfreeze':{const x=S.pantry[id];if(!x||!s)break;put('meals',{id:uid(),d:s.d,slot:s.slot,text:'From the freezer: '+x.name},true);if(x.n){x.n--;if(x.n<=0)x.st='out'}put('pantry',x,true);persist();renderSheet();kRefresh();break}
   }});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['padd','pedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f);
-  if(f.dataset.kpf==='padd'){const z=f.dataset.zone;pAdd(z,d.get('t'));persist();const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}] input`);if(ni){ni.value='';if(keep)ni.focus()}return}
+  if(f.dataset.kpf==='padd'){const z=f.dataset.zone,loc=f.dataset.loc||'';pAdd(z,d.get('t'),loc);persist();if(FOODZ(z)){const cn=canon(String(d.get('t')||''));if(!cn.known&&cn.key){f.querySelector('input').value='';document.activeElement&&document.activeElement.blur();kRefresh();openSheet({kind:'tidy',only:[cn.key],intro:'new'});return}}const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}]${loc?`[data-loc="${CSS.escape(loc)}"]`:''} input`);if(ni){ni.value='';if(keep)ni.focus()}return}
   const x=S.pantry[view.sheet.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name;Object.assign(x,{name,key:shopKey(name)});
   if(x.zone==='ready')Object.assign(x,{have:Math.max(0,+d.get('have')||0),want:Math.max(0,+d.get('want')||0),unit:String(d.get('unit')||'').trim(),bb:String(d.get('bb')||''),per:d.get('per')?1:0});
-  else Object.assign(x,{zone:String(d.get('zone')||x.zone),since:String(d.get('since')||''),keep:d.get('keep')?1:0,n:d.has('n')?(+d.get('n')||0):x.n});
+  else Object.assign(x,{...(d.has('loc')?{loc:String(d.get('loc')||'').trim()}:{}),zone:String(d.get('zone')||x.zone),since:String(d.get('since')||''),keep:d.get('keep')?1:0,n:d.has('n')?(+d.get('n')||0):x.n});
   put('pantry',x,true);persist();closeSheet()},true);
+
+/* ===================== Kitchen: standard ingredient names ===================== */
+/* One standard (UK) name per ingredient; "Name|alias|alias". Matching is exact after
+   tidying (lower case, singular, no brackets/notes), then by dropping describing words
+   from the front one at a time ("extra virgin olive oil" → "olive oil"). Anything else
+   is left for Tidy ingredients, where you choose once and it's remembered (S.ingmap). */
+const CANON_SRC=`Onion|brown onion|white onion|yellow onion|onions
+Red onion|purple onion
+Spring onion|scallion|green onion|salad onion
+Shallot|banana shallot|eschalot
+Leek
+Garlic|garlic clove|clove garlic|clove of garlic|cloves garlic|cloves of garlic|garlic bulb|head of garlic
+Ginger|root ginger|ginger root|fresh ginger root
+Red chilli|fresh red chilli|red chili|red chile|chilli|chili|fresh chilli
+Green chilli|green chili|jalapeno|jalapeño
+Bird's eye chilli|birds eye chilli|thai chilli
+Potato|potatoes|maris piper|king edward|maris piper potato|king edward potato|baking potato|floury potato|jacket potato|waxy potato
+New potato|baby potato|salad potato|charlotte potato
+Sweet potato|yam
+Carrot
+Parsnip
+Swede|rutabaga
+Celery|celery stick|stick celery|stalk celery|celery stalk
+Celeriac
+Red pepper|red bell pepper|bell pepper red
+Yellow pepper|yellow bell pepper
+Green pepper|green bell pepper
+Pepper|bell pepper|capsicum|sweet pepper
+Courgette|zucchini
+Aubergine|eggplant
+Butternut squash|squash
+Mushroom|button mushroom|white mushroom
+Chestnut mushroom|cremini mushroom|baby bella
+Portobello mushroom|portabella mushroom
+Tomato|vine tomato|plum tomato fresh|salad tomato
+Cherry tomato|grape tomato
+Cucumber
+Lettuce|little gem|romaine|cos lettuce|iceberg lettuce
+Rocket|arugula
+Spinach|baby spinach|spinach leaves|spinach leaf
+Kale|cavolo nero
+Cabbage|white cabbage|savoy cabbage
+Red cabbage
+Broccoli|broccoli floret|tenderstem broccoli|tenderstem
+Cauliflower|cauliflower floret
+Green beans|french beans|string beans|fine beans|haricots verts
+Runner beans
+Broad beans|fava beans
+Peas|garden peas|petit pois|frozen peas
+Sugar snap peas|sugar snaps|snap peas
+Mangetout|snow peas
+Sweetcorn|corn|corn kernels|sweet corn
+Corn on the cob|corn cob
+Asparagus
+Beetroot|beet|beets
+Radish
+Fennel|fennel bulb
+Pak choi|bok choy|pak choy
+Beansprouts|bean sprouts
+Avocado
+Lemon|lemon juice|lemon zest|juice of lemon|zest of lemon|lemons juiced
+Lime|lime juice|lime zest|juice of lime|zest of lime
+Orange|orange juice fresh|orange zest
+Apple|eating apple|bramley apple|cooking apple
+Banana
+Pear
+Strawberries|strawberry
+Raspberries|raspberry
+Blueberries|blueberry
+Mango
+Pineapple
+Grapes|grape
+Pomegranate|pomegranate seeds
+Coriander|fresh coriander|coriander leaves|cilantro|coriander leaf
+Parsley|flat-leaf parsley|flat leaf parsley|curly parsley|italian parsley
+Basil|basil leaves|fresh basil leaves
+Mint|mint leaves
+Thyme|thyme sprig|fresh thyme leaves
+Rosemary|rosemary sprig
+Dill
+Chives
+Sage|sage leaves
+Bay leaves|bay leaf|dried bay leaves
+Lemongrass|lemongrass stalk
+Chicken breast|chicken breast fillet|boneless chicken breast|skinless chicken breast
+Chicken thigh|chicken thigh fillet|boneless chicken thigh|skinless chicken thigh
+Chicken drumstick|drumsticks
+Whole chicken|chicken whole
+Chicken|chicken pieces
+Beef mince|minced beef|ground beef|lean beef mince|lean minced beef
+Pork mince|minced pork|ground pork
+Lamb mince|minced lamb|ground lamb
+Turkey mince|minced turkey|ground turkey
+Steak|sirloin steak|rump steak|ribeye steak|fillet steak
+Stewing beef|braising steak|beef chuck|diced beef|chuck steak
+Pork chop|pork chops
+Pork belly
+Pork shoulder
+Lamb shoulder
+Lamb leg|leg of lamb
+Sausages|pork sausage|sausage
+Bacon|streaky bacon|back bacon|bacon rasher|rashers bacon|bacon rashers
+Pancetta|cubetti di pancetta|pancetta cubes|lardons
+Chorizo|chorizo sausage
+Ham|cooked ham
+Salmon|salmon fillet|salmon fillets
+Cod|cod fillet|cod loin
+White fish|haddock|hake|pollock|basa
+Prawns|king prawns|shrimp|raw prawns|cooked prawns|tiger prawns
+Tuna|tinned tuna|canned tuna|tuna chunks
+Anchovies|anchovy|anchovy fillet
+Smoked mackerel|mackerel
+Eggs|egg|free-range egg|large egg|medium egg|egg yolk|egg white|yolk|whites
+Milk|whole milk|semi-skimmed milk|skimmed milk|full-fat milk
+Butter|unsalted butter|salted butter
+Double cream|heavy cream|whipping cream
+Single cream|light cream
+Soured cream|sour cream
+Crème fraîche|creme fraiche|crème fraiche|creme fraîche
+Greek yoghurt|greek yogurt|greek-style yoghurt|greek style yogurt
+Natural yoghurt|plain yoghurt|plain yogurt|natural yogurt|yoghurt|yogurt
+Cheddar|cheddar cheese|mature cheddar|strong cheddar|grated cheddar
+Parmesan|parmigiano reggiano|parmigiano|grana padano|parmesan cheese
+Mozzarella|mozzarella ball|buffalo mozzarella
+Feta|feta cheese
+Halloumi
+Ricotta
+Mascarpone
+Cream cheese|soft cheese|philadelphia
+Goat's cheese|goats cheese|goat cheese|chevre
+Gruyère|gruyere
+Tofu|firm tofu|extra firm tofu|silken tofu
+Paneer
+Plain flour|all-purpose flour|all purpose flour|flour
+Self-raising flour|self raising flour|self-rising flour
+Strong white bread flour|bread flour|strong flour
+Wholemeal flour|whole wheat flour|wholewheat flour
+Cornflour|cornstarch|corn starch
+Caster sugar|superfine sugar|sugar
+Granulated sugar|white sugar
+Light brown sugar|light muscovado|soft light brown sugar|brown sugar
+Dark brown sugar|dark muscovado|soft dark brown sugar
+Icing sugar|powdered sugar|confectioners sugar|confectioners' sugar
+Demerara sugar|demerara|turbinado sugar
+Honey|runny honey
+Maple syrup
+Golden syrup
+Baking powder
+Bicarbonate of soda|baking soda|bicarb
+Dried yeast|fast-action yeast|fast action dried yeast|instant yeast|active dry yeast|yeast
+Vanilla extract|vanilla essence|vanilla
+Cocoa powder|cocoa|unsweetened cocoa powder
+Dark chocolate|plain chocolate|bittersweet chocolate|semisweet chocolate
+Milk chocolate
+Ground almonds|almond flour|almond meal
+Desiccated coconut|shredded coconut
+Oats|porridge oats|rolled oats|jumbo oats
+Sultanas|golden raisins
+Raisins
+Pasta|dried pasta
+Spaghetti
+Penne
+Fusilli
+Rigatoni
+Linguine
+Tagliatelle
+Lasagne sheets|lasagna sheets|lasagne|lasagna noodles
+Orzo
+Macaroni
+Egg noodles|dried egg noodles
+Rice noodles|vermicelli rice noodles|flat rice noodles
+Udon noodles|udon
+Noodles
+Rice|long-grain rice|long grain rice|white rice
+Basmati rice|basmati
+Jasmine rice|thai jasmine rice
+Risotto rice|arborio rice|carnaroli rice|arborio
+Brown rice
+Couscous
+Bulgur wheat|bulgur|bulghur
+Quinoa
+Bread|loaf|white bread|sliced bread
+Sourdough
+Breadcrumbs|dried breadcrumbs|fresh breadcrumbs
+Panko breadcrumbs|panko
+Tortilla wraps|tortilla|tortillas|flour tortilla|wraps|wrap
+Pitta bread|pitta|pita|pita bread
+Naan|naan bread|nan bread
+Puff pastry|ready-rolled puff pastry|all-butter puff pastry
+Shortcrust pastry|ready-rolled shortcrust pastry
+Filo pastry|phyllo pastry|filo|phyllo
+Chopped tomatoes|tinned tomatoes|canned tomatoes|tin chopped tomatoes|diced tomatoes|canned diced tomatoes|tinned chopped tomatoes
+Plum tomatoes|tinned plum tomatoes|whole peeled tomatoes
+Passata|tomato passata|strained tomatoes|tomato sauce passata
+Tomato purée|tomato puree|tomato paste|concentrated tomato puree
+Sun-dried tomatoes|sundried tomatoes|sun dried tomatoes
+Coconut milk|tinned coconut milk|canned coconut milk|light coconut milk|full-fat coconut milk
+Coconut cream|creamed coconut
+Chickpeas|chick peas|garbanzo beans|tinned chickpeas
+Kidney beans|red kidney beans
+Black beans
+Cannellini beans|white beans|cannellini
+Butter beans|lima beans
+Baked beans
+Red lentils|split red lentils|lentils red
+Green lentils|puy lentils|brown lentils
+Lentils
+Chicken stock|chicken stock cube|chicken broth|chicken stock pot
+Beef stock|beef stock cube|beef broth|beef stock pot
+Vegetable stock|vegetable stock cube|veg stock|vegetable broth|veggie stock|vegetable stock pot
+Stock cube|stock cubes|stock pot
+Olive oil|extra virgin olive oil|light olive oil|evoo
+Vegetable oil|sunflower oil|rapeseed oil|neutral oil|canola oil|groundnut oil|peanut oil|cooking oil|oil
+Sesame oil|toasted sesame oil
+Coconut oil
+Balsamic vinegar|balsamic
+Red wine vinegar
+White wine vinegar
+Cider vinegar|apple cider vinegar
+Rice vinegar|rice wine vinegar
+Soy sauce|light soy sauce|dark soy sauce|soya sauce|tamari|shoyu
+Fish sauce|nam pla
+Worcestershire sauce|worcester sauce
+Oyster sauce
+Hoisin sauce|hoisin
+Sweet chilli sauce
+Sriracha|hot sauce|chilli sauce
+Tomato ketchup|ketchup
+Mayonnaise|mayo
+Dijon mustard|dijon
+Wholegrain mustard
+English mustard|mustard
+Peanut butter|smooth peanut butter|crunchy peanut butter
+Tahini
+Pesto|basil pesto|green pesto
+Harissa|harissa paste
+Curry paste|thai red curry paste|red curry paste|green curry paste|thai green curry paste
+Gochujang
+Miso|white miso|miso paste
+Capers
+Olives|black olives|green olives|kalamata olives
+Salt|sea salt|table salt|kosher salt|flaky sea salt|sea salt flakes
+Black pepper|ground black pepper|freshly ground black pepper|pepper ground|peppercorns|black peppercorns|salt and pepper
+Ground cumin|cumin|cumin powder
+Cumin seeds
+Ground coriander|coriander powder
+Coriander seeds
+Paprika|sweet paprika
+Smoked paprika|pimenton|pimentón
+Turmeric|ground turmeric
+Ground cinnamon|cinnamon
+Cinnamon stick
+Ground ginger
+Chilli flakes|red pepper flakes|crushed red pepper|chili flakes|dried chilli flakes
+Chilli powder|chili powder|hot chilli powder|mild chilli powder
+Cayenne pepper|cayenne
+Garam masala
+Curry powder|mild curry powder|medium curry powder
+Ground nutmeg|nutmeg
+Mixed spice
+Allspice|ground allspice
+Cloves
+Cardamom|cardamom pods|green cardamom
+Star anise
+Fennel seeds
+Mustard seeds|black mustard seeds
+Dried oregano|oregano
+Dried thyme
+Dried rosemary
+Dried basil
+Mixed herbs|dried mixed herbs|herbes de provence|italian seasoning
+Chinese five spice|five spice|five-spice
+Sumac
+Za'atar|zaatar
+Saffron|saffron threads
+Garlic powder|garlic granules
+Onion powder|onion granules
+Walnuts|walnut
+Almonds|whole almonds|flaked almonds|almond
+Cashews|cashew nuts|cashew
+Peanuts|roasted peanuts|salted peanuts
+Pine nuts|pine kernels
+Pistachios|pistachio
+Pecans|pecan
+Hazelnuts|hazelnut
+Sesame seeds|toasted sesame seeds
+Pumpkin seeds|pepitas
+Sunflower seeds
+Chia seeds
+Red wine|dry red wine
+White wine|dry white wine
+Beer|lager|ale
+Water|boiling water|cold water|warm water|hot water|ice|ice cubes`;
+const CANON=CANON_SRC.split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Boolean));
+const CANON_IDX=(()=>{const m={};for(const row of CANON){const name=row[0];for(const a of row){const k=shopKey(a);if(k&&!m[k])m[k]=name}}return m})();
+const DESCRIBE=/^(smoked|unsmoked|fresh|freshly|large|small|medium|big|ripe|extra|virgin|unsalted|salted|boneless|skinless|skin-on|bone-in|free-range|free range|organic|raw|cooked|whole|good-quality|good quality|quality|baby|thinly|finely|roughly|coarsely|sliced|diced|grated|crushed|peeled|chopped|trimmed|halved|quartered|shredded|lean|mature|ready-made|shop-bought|homemade|home-made|tinned|canned|jarred|frozen|plain|light|dark|smooth|crunchy|toasted|roasted|warm|cold|hot|softened|melted|beaten|heaped|level|thick|thin|leftover|day-old|stale|mild|medium-hot|hot|sweet|unwaxed|waxed|british|english|italian|greek|spanish|french|thai|chinese|indian|mexican)\s+/i;
+/* tidy a raw ingredient text to the words that name it */
+const ingWords=t=>String(t||'').replace(/\(.*?\)/g,' ').replace(/,.*$/,'').replace(/^(?:\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz)\s+)?(?:cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|pots?)\s+(?:of\s+)?/i,'').replace(/^(?:the\s+)?(?:finely\s+grated\s+)?(?:zest|juice|juice and zest|zest and juice|grated zest)\s+of\s+(?:\d+|an?|half an?|½|one|two)?\s*/i,'').replace(/\b(about|approx\.?|around|roughly|plus extra|to serve|to taste|for frying|for greasing|for dusting|to garnish|for the [a-z ]+)\b.*$/i,'').replace(/\s+/g,' ').trim();
+let canonCache={v:'',m:new Map()};
+function canonVer(){const im=S.ingmap||{};let n=0,u=0;for(const x of Object.values(im)){n++;u=Math.max(u,x.u||0)}return n+':'+u}
+/* → {name, key, known} ; known=false means it needs tidying */
+function canon(text){const v=canonVer();if(canonCache.v!==v)canonCache={v,m:new Map()};const raw=String(text||'');if(canonCache.m.has(raw))return canonCache.m.get(raw);
+  let w=ingWords(raw);let out=null;const im=S.ingmap||{};
+  const look=s=>{const k=shopKey(s);if(!k)return null;const u=im['i:'+k];if(u&&u.to)return u.to;return CANON_IDX[k]||null};
+  for(let i=0;i<6&&w;i++){const hit=look(w);if(hit){out={name:hit,key:shopKey(hit),known:true};break}const n=w.replace(DESCRIBE,'');if(n===w)break;w=n}
+  if(!out){const nm=prettyName(ingWords(raw))||raw.trim();out={name:nm,key:shopKey(nm),known:false}}
+  canonCache.m.set(raw,out);return out}
+const canonNames=()=>[...new Set([...CANON.map(r=>r[0]),...Object.values(S.ingmap||{}).filter(x=>x.own).map(x=>x.to)])].sort((a,b)=>a.localeCompare(b));
+/* everything not yet matched, with where it's used */
+function untidy(){const m=new Map();const add=(t,where)=>{const c=canon(t);if(c.known||!c.key||SKIP_ING.test(c.key))return;const e=m.get(c.key)||{name:c.name,key:c.key,raw:t,where:new Set()};e.where.add(where);m.set(c.key,e)};
+  for(const r of recipes())for(const o of ingsOf(r)){if(!o||o.h)continue;add(o.item||o.raw,r.title)}
+  for(const x of Object.values(S.pantry||{}))if(x.zone!=='ready'&&x.zone!=='toiletries')add(x.name,'Pantry');
+  return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name))}
+/* suggestions: standard names sharing a word, closest first */
+function canonSuggest(name){const ws=shopKey(name).split(' ').filter(x=>x.length>2);if(!ws.length)return [];
+  const sc=canonNames().map(n=>{const k=shopKey(n).split(' ');const hit=ws.filter(w=>k.includes(w)||k.some(x=>x.startsWith(w)||w.startsWith(x))).length;return [n,hit-(k.length*0.01)]}).filter(x=>x[1]>0.5);
+  return sc.sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0])}
+function setAlias(fromKey,to,own){put('ingmap',{id:'i:'+fromKey,from:fromKey,to,...(own?{own:1}:{})},true);
+  /* pantry items take the standard name */
+  for(const x of Object.values(S.pantry||{}))if(x.zone!=='ready'&&x.zone!=='toiletries'&&shopKey(ingWords(x.name))===fromKey){x.name=to;x.key=shopKey(to);put('pantry',x,true)}
+  persist()}
+function tidySheet(){const s=view.sheet;let xs=untidy();if(s.only)xs=xs.filter(e=>s.only.includes(e.key));
+  const head=s.intro==='recipe'?'Check new ingredients':s.intro==='new'?'New ingredient':'Tidy ingredients';
+  return `<div class="sh-top"><span></span><span class="small muted">${head}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <p class="small muted">${s.only?'This isn’t on the standard ingredient list yet. Match it to one, or keep it as a new ingredient. Either way it’s remembered.':'These names don’t match a standard ingredient yet. Match each one once and it’s remembered everywhere, so recipes, Pantry and the shopping list all agree.'}</p>
+  ${xs.length?`<div class="tidylist">${xs.map(e=>{const sug=canonSuggest(e.name);return `<div class="panel tidy"><div><b>${esc(e.name)}</b><span class="meta" style="display:block">in ${esc([...e.where].slice(0,3).join(', '))}${e.where.size>3?'…':''}</span></div>
+    ${sug.length?`<div><div class="chiplbl small muted">Same as</div><div class="chips">${sug.map(n=>`<button class="chip" data-kp="tsame" data-k="${esc(e.key)}" data-t="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>`:''}
+    <form data-kpf="tmatch" data-k="${esc(e.key)}" class="form addrow"><input type="text" name="t" list="canonlist" placeholder="Same as… (search)" autocomplete="off"><button class="btn">Match</button></form>
+    <button class="btn sm" data-kp="tkeep" data-k="${esc(e.key)}" data-t="${esc(e.name)}">Keep “${esc(e.name)}” as a new ingredient</button></div>`}).join('')}</div>`:'<div class="empty">Everything matches. Nice and tidy.</div>'}
+  ${s.then?`<button class="btn pri" data-act="ropen" data-id="${esc(s.then)}">${xs.length?'Skip for now':'Done'}</button>`:xs.length?'':`<button class="btn pri" data-act="close">Done</button>`}
+  <datalist id="canonlist">${canonNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp;
+  if(a==='tidy'){openSheet({kind:'tidy'});$('#sheet').scrollTop=0}
+  else if(a==='tsame'){setAlias(b.dataset.k,b.dataset.t);renderSheet();kRefresh();toast('Matched to '+b.dataset.t)}
+  else if(a==='tkeep'){setAlias(b.dataset.k,b.dataset.t,true);renderSheet();kRefresh();toast(b.dataset.t+' added as an ingredient')}});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset.kpf!=='tmatch')return;e.preventDefault();e.stopImmediatePropagation();
+  const v=String(new FormData(f).get('t')||'').trim();if(!v)return;const hit=canonNames().find(n=>n.toLowerCase()===v.toLowerCase())||canon(v).known&&canon(v).name;
+  if(!hit){toast('Pick a name from the list, or keep it as a new ingredient');return}if(document.activeElement)document.activeElement.blur();setAlias(f.dataset.k,hit);renderSheet();kRefresh();toast('Matched to '+hit)},true);
+
+function tidyBanner(){const n=untidy().length;if(!n)return '';return `<section class="panel tidyban"><p><b>${n} ingredient name${n===1?'':'s'}</b> ${n===1?'doesn’t':'don’t'} match the standard list yet. Tidy ${n===1?'it':'them'} once and recipes, Pantry and shopping will all use the same names. New ones are checked as you add them.</p><button class="btn pri" data-kp="tidy">Tidy now</button></section>`}
 function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
   let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
   const gname=id=>S.groups[id]&&S.groups[id].name;
@@ -1832,6 +2226,7 @@ function renderSheet(){const s=view.sheet,el=$('#sheet');if(editingIn(el)){defer
   else if(s.kind==='mpick'){el.innerHTML=mpickSheet()}
   else if(s.kind==='toplan'){if(!S.recipes[s.rid]){closeSheet();return}el.innerHTML=toPlanSheet()}
   else if(s.kind==='pedit'){if(!S.pantry[s.id]){closeSheet();return}el.innerHTML=pEditSheet()}
+  else if(s.kind==='tidy'){el.innerHTML=tidySheet()}
   else if(s.kind==='cancook'){el.innerHTML=canCookSheet()}
   else if(s.kind==='shopedit'){if(!S.shop[s.id]){closeSheet();return}el.innerHTML=shopEditSheet()}
   else if(s.kind==='recipe'){if(!S.recipes[s.id]){closeSheet();return}el.innerHTML=recipeSheet()}
