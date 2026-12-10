@@ -60,6 +60,8 @@ class DT:
                 if e.code == 429 and attempt < 3:
                     time.sleep(int(e.headers.get('Retry-After') or 15)); continue
                 if e.code in (401, 403):
+                    body = e.read()[:300].decode('utf-8', 'replace').strip()
+                    self.last_refusal = f'HTTP {e.code}' + (f': {body}' if body else '') + (f' [{e.headers.get("WWW-Authenticate")}]' if e.headers.get('WWW-Authenticate') else '')
                     raise RuntimeError(f'Data Thistle rejected the token (HTTP {e.code}). Check the DATATHISTLE_TOKEN secret')
                 if e.code >= 500 and attempt < 3:
                     time.sleep(5); continue
@@ -87,6 +89,10 @@ def token_report(t):
         try:
             pad = parts[1] + '=' * (-len(parts[1]) % 4)
             claims = json.loads(base64.urlsafe_b64decode(pad))
+            safe = {k: claims[k] for k in ('iss', 'aud', 'scope', 'scopes', 'type', 'token_type', 'typ') if k in claims}
+            bits.append('claims: ' + ', '.join(sorted(claims)) + (f' {json.dumps(safe)}' if safe else ''))
+            if 'iat' in claims:
+                bits.append(f'issued {datetime.fromtimestamp(int(claims["iat"]), timezone.utc):%d %b %Y %H:%M} UTC')
             if 'exp' in claims:
                 exp = datetime.fromtimestamp(int(claims['exp']), timezone.utc)
                 bits.append(f'expires {exp:%d %b %Y %H:%M} UTC' + (' (already expired)' if exp < datetime.now(timezone.utc) else ''))
@@ -102,7 +108,7 @@ def check_token(api, token):
         return True, ''
     except RuntimeError as e:
         if 'token' in str(e):
-            return False, f'Data Thistle rejected the token ({token_report(token)}). Copy a fresh access token from api.datathistle.com/account and paste only the token into the DATATHISTLE_TOKEN secret'
+            return False, f'Data Thistle rejected the token ({token_report(token)}). Server said: {getattr(api, "last_refusal", "nothing")}. Copy a fresh access token from api.datathistle.com/account and paste only the token into the DATATHISTLE_TOKEN secret'
         return True, ''     # ping itself unavailable: carry on and let the real requests decide
 
 
