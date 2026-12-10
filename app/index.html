@@ -1745,7 +1745,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'mfreeze':{const x=S.pantry[id];if(!x||!s)break;put('meals',{id:uid(),d:s.d,slot:s.slot,text:'From the freezer: '+x.name},true);if(x.n){x.n--;if(x.n<=0)x.st='out'}put('pantry',x,true);persist();renderSheet();kRefresh();break}
   }});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['padd','pedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f);
-  if(f.dataset.kpf==='padd'){const z=f.dataset.zone,loc=f.dataset.loc||'';pAdd(z,d.get('t'),loc);persist();if(FOODZ(z)){const cn=canon(String(d.get('t')||''));if(!cn.known&&cn.key){f.querySelector('input').value='';document.activeElement&&document.activeElement.blur();kRefresh();openSheet({kind:'tidy',only:[cn.key],intro:'new'});return}}const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}]${loc?`[data-loc="${CSS.escape(loc)}"]`:''} input`);if(ni){ni.value='';if(keep)ni.focus()}return}
+  if(f.dataset.kpf==='padd'){const z=f.dataset.zone,loc=f.dataset.loc||'';pAdd(z,d.get('t'),loc);persist();const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}]${loc?`[data-loc="${CSS.escape(loc)}"]`:''} input`);if(ni){ni.value='';if(keep)ni.focus()}return}
   const x=S.pantry[view.sheet.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name;Object.assign(x,{name,key:shopKey(name)});
   if(x.zone==='ready')Object.assign(x,{have:Math.max(0,+d.get('have')||0),want:Math.max(0,+d.get('want')||0),unit:String(d.get('unit')||'').trim(),bb:String(d.get('bb')||''),per:d.get('per')?1:0});
   else Object.assign(x,{...(d.has('loc')?{loc:String(d.get('loc')||'').trim()}:{}),zone:String(d.get('zone')||x.zone),since:String(d.get('since')||''),keep:d.get('keep')?1:0,n:d.has('n')?(+d.get('n')||0):x.n});
@@ -2042,7 +2042,112 @@ Chia seeds
 Red wine|dry red wine
 White wine|dry white wine
 Beer|lager|ale
-Water|boiling water|cold water|warm water|hot water|ice|ice cubes`;
+Water|boiling water|cold water|warm water|hot water|ice|ice cubes
+Brown sauce|hp sauce|daddies
+Barbecue sauce|bbq sauce|barbeque sauce
+Mint sauce|mint jelly
+Cranberry sauce
+Apple sauce
+Horseradish|horseradish sauce|creamed horseradish
+Piccalilli
+Salad cream
+Tartare sauce|tartar sauce
+Mango chutney
+Chutney|onion chutney|caramelised onion chutney|tomato chutney
+Branston pickle|pickle
+Jam|strawberry jam|raspberry jam|conserve|seedless raspberry jam|apricot jam
+Marmalade
+Lemon curd
+Chocolate spread|nutella|hazelnut spread
+Marmite|yeast extract
+Gravy granules|gravy|bisto
+Hummus|houmous|humous
+Guacamole
+Salsa|tomato salsa
+Coleslaw
+Tzatziki
+Ice cream|vanilla ice cream|chocolate ice cream
+Sorbet
+Frozen pizza|pizza
+Fish fingers
+Oven chips|frozen chips|chips
+Hash browns
+Frozen berries|frozen mixed berries|frozen summer fruits
+Frozen spinach
+Frozen mixed vegetables|mixed veg|frozen veg|mixed vegetables
+Yorkshire puddings|yorkshire pudding
+Garlic bread
+Chicken nuggets
+Veggie burgers|vegetarian burger|bean burger
+Burgers|beef burgers|burger patties
+Quorn|quorn mince|meat-free mince|vegetarian mince
+Custard|ready-made custard|custard powder
+Jelly|jelly cubes|jelly crystals
+Biscuits|biscuit
+Digestive biscuits|digestives|graham crackers
+Shortbread
+Ginger nuts|ginger biscuits|gingernut
+Rich tea biscuits|rich tea
+Amaretti biscuits|amaretti
+Sponge fingers|ladyfingers|savoiardi
+Trifle sponges
+Meringue nests|meringues|meringue
+Cake|sponge cake
+Brownies|brownie
+Chocolate|chocolate bar
+Sprinkles|hundreds and thousands
+Glacé cherries|glace cherries|candied cherries
+Marshmallows|mini marshmallows
+Condensed milk|sweetened condensed milk|carnation
+Evaporated milk
+Golden caster sugar
+Crisps|tortilla chips|nachos
+Crackers|cream crackers|water biscuits
+Oatcakes
+Rice cakes
+Popcorn
+Breadsticks|grissini
+Croutons
+Crumpets
+Bagels|bagel
+English muffins|muffins english
+Croissants|croissant
+Brioche|brioche buns|brioche bun
+Burger buns|burger bun|bread rolls|rolls|bread roll|bap|baps
+Hot dog rolls|hot dog buns
+Ciabatta
+Baguette|french stick
+Focaccia
+Cornflakes|corn flakes
+Granola
+Muesli
+Weetabix
+Cereal|breakfast cereal
+Porridge|instant porridge|porridge pots
+Orange juice|fresh orange juice|oj
+Apple juice
+Coffee|ground coffee|instant coffee|coffee beans|espresso
+Tea|tea bags|teabags
+Fruit squash|orange squash|cordial|blackcurrant squash
+Sparkling water|soda water|fizzy water
+Tonic water|tonic
+Lemonade
+Cola|coke
+Prosecco|sparkling wine
+Cider
+Gin
+Vodka
+Rum
+Brandy
+Port
+Sherry|dry sherry
+Mirin
+Shaoxing wine|chinese cooking wine|rice wine
+Sake
+Ready meals|ready meal
+Soup|tinned soup|fresh soup
+Spaghetti hoops
+Sweetener|stevia`;
 const CANON=CANON_SRC.split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Boolean));
 const CANON_IDX=(()=>{const m={};for(const row of CANON){const name=row[0];for(const a of row){const k=shopKey(a);if(k&&!m[k])m[k]=name}}return m})();
 const DESCRIBE=/^(smoked|unsmoked|fresh|freshly|large|small|medium|big|ripe|extra|virgin|unsalted|salted|boneless|skinless|skin-on|bone-in|free-range|free range|organic|raw|cooked|whole|good-quality|good quality|quality|baby|thinly|finely|roughly|coarsely|sliced|diced|grated|crushed|peeled|chopped|trimmed|halved|quartered|shredded|lean|mature|ready-made|shop-bought|homemade|home-made|tinned|canned|jarred|frozen|plain|light|dark|smooth|crunchy|toasted|roasted|warm|cold|hot|softened|melted|beaten|heaped|level|thick|thin|leftover|day-old|stale|mild|medium-hot|hot|sweet|unwaxed|waxed|british|english|italian|greek|spanish|french|thai|chinese|indian|mexican)\s+/i;
@@ -2061,7 +2166,6 @@ const canonNames=()=>[...new Set([...CANON.map(r=>r[0]),...Object.values(S.ingma
 /* everything not yet matched, with where it's used */
 function untidy(){const m=new Map();const add=(t,where)=>{const c=canon(t);if(c.known||!c.key||SKIP_ING.test(c.key))return;const e=m.get(c.key)||{name:c.name,key:c.key,raw:t,where:new Set()};e.where.add(where);m.set(c.key,e)};
   for(const r of recipes())for(const o of ingsOf(r)){if(!o||o.h)continue;add(o.item||o.raw,r.title)}
-  for(const x of Object.values(S.pantry||{}))if(x.zone!=='ready'&&x.zone!=='toiletries')add(x.name,'Pantry');
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name))}
 /* suggestions: standard names sharing a word, closest first */
 function canonSuggest(name){const ws=shopKey(name).split(' ').filter(x=>x.length>2);if(!ws.length)return [];
@@ -2074,20 +2178,23 @@ function setAlias(fromKey,to,own){put('ingmap',{id:'i:'+fromKey,from:fromKey,to,
 function tidySheet(){const s=view.sheet;let xs=untidy();if(s.only)xs=xs.filter(e=>s.only.includes(e.key));
   const head=s.intro==='recipe'?'Check new ingredients':s.intro==='new'?'New ingredient':'Tidy ingredients';
   return `<div class="sh-top"><span></span><span class="small muted">${head}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <p class="small muted">${s.only?'This isn’t on the standard ingredient list yet. Match it to one, or keep it as a new ingredient. Either way it’s remembered.':'These names don’t match a standard ingredient yet. Match each one once and it’s remembered everywhere, so recipes, Pantry and the shopping list all agree.'}</p>
+  <p class="small muted">${s.only?'This isn’t on the standard ingredient list yet. Match it to one, or keep it as it is. Either way it’s remembered.':'These names don’t match a standard ingredient yet. Match each one once and it’s remembered everywhere, so recipes, Pantry and the shopping list all agree.'}</p>
   ${xs.length?`<div class="tidylist">${xs.map(e=>{const sug=canonSuggest(e.name);return `<div class="panel tidy"><div><b>${esc(e.name)}</b><span class="meta" style="display:block">in ${esc([...e.where].slice(0,3).join(', '))}${e.where.size>3?'…':''}</span></div>
     ${sug.length?`<div><div class="chiplbl small muted">Same as</div><div class="chips">${sug.map(n=>`<button class="chip" data-kp="tsame" data-k="${esc(e.key)}" data-t="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>`:''}
-    <form data-kpf="tmatch" data-k="${esc(e.key)}" class="form addrow"><input type="text" name="t" list="canonlist" placeholder="Same as… (search)" autocomplete="off"><button class="btn">Match</button></form>
-    <button class="btn sm" data-kp="tkeep" data-k="${esc(e.key)}" data-t="${esc(e.name)}">Keep “${esc(e.name)}” as a new ingredient</button></div>`}).join('')}</div>`:'<div class="empty">Everything matches. Nice and tidy.</div>'}
+    <form data-kpf="tmatch" data-k="${esc(e.key)}" class="form addrow"><input type="text" name="t" list="canonlist" placeholder="Match or rename…" autocomplete="off" enterkeyhint="done"><button class="btn">Use name</button></form><p class="small muted">Pick a standard name to match it, or type your own to rename it.</p>
+    <button class="btn sm" data-kp="tkeep" data-k="${esc(e.key)}" data-t="${esc(e.name)}">Keep “${esc(e.name)}” as it is</button></div>`}).join('')}</div>`:'<div class="empty">Everything matches. Nice and tidy.</div>'}
   ${s.then?`<button class="btn pri" data-act="ropen" data-id="${esc(s.then)}">${xs.length?'Skip for now':'Done'}</button>`:xs.length?'':`<button class="btn pri" data-act="close">Done</button>`}
   <datalist id="canonlist">${canonNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp;
   if(a==='tidy'){openSheet({kind:'tidy'});$('#sheet').scrollTop=0}
   else if(a==='tsame'){setAlias(b.dataset.k,b.dataset.t);renderSheet();kRefresh();toast('Matched to '+b.dataset.t)}
-  else if(a==='tkeep'){setAlias(b.dataset.k,b.dataset.t,true);renderSheet();kRefresh();toast(b.dataset.t+' added as an ingredient')}});
+  else if(a==='tkeep'){setAlias(b.dataset.k,b.dataset.t,true);renderSheet();kRefresh();toast('Kept as “'+b.dataset.t+'”')}});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset.kpf!=='tmatch')return;e.preventDefault();e.stopImmediatePropagation();
-  const v=String(new FormData(f).get('t')||'').trim();if(!v)return;const hit=canonNames().find(n=>n.toLowerCase()===v.toLowerCase())||canon(v).known&&canon(v).name;
-  if(!hit){toast('Pick a name from the list, or keep it as a new ingredient');return}if(document.activeElement)document.activeElement.blur();setAlias(f.dataset.k,hit);renderSheet();kRefresh();toast('Matched to '+hit)},true);
+  const v=String(new FormData(f).get('t')||'').replace(/\s+/g,' ').trim();if(!v)return;const hit=canonNames().find(n=>n.toLowerCase()===v.toLowerCase())||(canon(v).known&&canon(v).name);
+  if(document.activeElement)document.activeElement.blur();
+  if(hit){setAlias(f.dataset.k,hit);toast('Matched to '+hit)}
+  else{const nm=v[0].toUpperCase()+v.slice(1);setAlias(f.dataset.k,nm,true);/* the new name itself is known from now on */if(shopKey(nm)!==f.dataset.k)setAlias(shopKey(nm),nm,true);toast('Renamed to '+nm)}
+  renderSheet();kRefresh()},true);
 
 function tidyBanner(){const n=untidy().length;if(!n)return '';return `<section class="panel tidyban"><p><b>${n} ingredient name${n===1?'':'s'}</b> ${n===1?'doesn’t':'don’t'} match the standard list yet. Tidy ${n===1?'it':'them'} once and recipes, Pantry and shopping will all use the same names. New ones are checked as you add them.</p><button class="btn pri" data-kp="tidy">Tidy now</button></section>`}
 function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
