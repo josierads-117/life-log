@@ -277,6 +277,18 @@ input.wide{width:100%}
 .btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .panel.lo{display:grid;gap:var(--s2)}.panel.lo>*{margin:0!important}
 .rbtns{display:flex;gap:var(--s2);flex-wrap:wrap}
+.plain{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left}
+.li.plain{padding:10px 14px;border-top:1px solid var(--line);min-height:56px}.li.plain:first-child{border-top:0}
+.clog{display:grid;gap:var(--s3)}.clog>*,.clog form,.clog .chips{margin:0}.clog>h3{margin:0}
+.stpill{flex:none;min-width:58px;min-height:36px;border-radius:99px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;padding:0 10px}
+.stpill.st-have{background:var(--acc);border-color:var(--acc);color:#fff}
+.stpill.st-low{background:color-mix(in srgb,var(--exhibition) 22%,var(--bg));border-color:var(--exhibition)}
+.stpill.st-out{color:var(--mute)}
+.li.pout .grow{color:var(--mute)}
+.rstep{display:flex;gap:var(--s1);flex:none}.rstep .btn{min-width:44px;font-size:18px}
+.ptop{display:grid;gap:var(--s1);justify-items:start;margin-bottom:var(--s4)}.ptop p{margin:0}
+.readysec{display:grid;gap:var(--s3)}.readysec>*{margin:0}.readysec>h3{margin:0}.readysec .addrow{margin:0}.readysec>.btn{justify-self:start}
+label.chk{display:flex;align-items:center;gap:var(--s2);font-size:14px;min-height:44px}label.chk input{width:22px;height:22px;flex:none}
 section>h3>a{font-weight:400}
 .dish>.small{line-height:1;align-self:center}
 .addrow{margin-bottom:var(--s3)}
@@ -343,7 +355,7 @@ const TYPES={
 const SEC_ORDER=['doing','pull','next','book','want','hold','done','dropped'];
 const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
 const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k==='pull'?'Weekly pull':k])[1];
-const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues','recipes','swaps','meals','shop','staples','aislemap'];
+const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues','recipes','swaps','meals','shop','staples','aislemap','pantry'];
 const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['friends','Friends'],['admin','Admin'],['kitchen','Kitchen'],['lists','Lists']];
 
 
@@ -398,7 +410,7 @@ const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.par
 async function getJSON(url,opts={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),opts.timeout||12000);try{const r=await fetch(url,{...opts,signal:c.signal});if(!r.ok){let m='';try{const j=await r.json();m=j&&(j.error||j.message)||''}catch{}throw new Error(m||r.status+' from '+new URL(url).host)}return await r.json()}finally{clearTimeout(t)}}
 
 /* ---------- state ---------- */
-const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},tcats:{},venues:{},recipes:{},swaps:{},meals:{},shop:{},staples:{},aislemap:{},del:{}});
+const blank=()=>({items:{},lists:{},friends:{},tasks:{},dis:{},groups:{},tcats:{},venues:{},recipes:{},swaps:{},meals:{},shop:{},staples:{},aislemap:{},pantry:{},del:{}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;for(const c of [...COLLS,'del'])if(o[c]&&typeof o[c]==='object')b[c]=o[c];return b}
 let S=normalize(ls.get('shelf.data',null));
 let cfg=ls.get('shelf.cfg',{});
@@ -1301,7 +1313,7 @@ function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';cons
     return `<li><button class="ingb" data-act="rswap" data-n="${n}" aria-expanded="${open}"><span>${esc(ingText(o,k,metric,us))}</span>${has?'<span class="swapdot" title="Has swaps">⇄</span>':''}</button>
       ${open?`<div class="swaps">${sw.mine.map(x=>`<div class="sw mine"><b>Your swap:</b> ${esc(x.swap)} <button class="lnk" data-act="swapdel" data-id="${esc(x.id)}">remove</button></div>`).join('')}${sw.built.map(x=>`<div class="sw">${esc(x)}</div>`).join('')}${!has?'<div class="sw muted">No suggested swaps for this one.</div>':''}
         <form class="swapadd" data-item="${esc(o.item)}"><input type="text" name="swap" placeholder="Add your own swap for ${esc(o.item)}" autocomplete="off"><button class="btn sm">Save</button></form></div>`:''}</li>`}).join('')}</ul></section>
-  <section class="rsec"><h3>Method</h3>${methodHTML(r.steps||[],metric,us)}</section>
+  ${(r.steps||[]).some(x=>x&&(x.t||x.h))?`<section class="rsec"><h3>Method</h3>${methodHTML(r.steps||[],metric,us)}</section>`:''}
   ${r.notes?`<section class="rsec"><h3>Notes</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notes)}</p></section>`:''}
   ${cookLogHTML(r)}
   <div class="rsec rbtns"><button class="btn pri" data-kp="rcooked" data-id="${esc(r.id)}">Cooked it</button><button class="btn" data-kp="toplan" data-id="${esc(r.id)}">Add to plan</button><button class="btn" data-act="redit" data-id="${esc(r.id)}">Edit</button></div>`}
@@ -1398,8 +1410,8 @@ function kRefresh(){const m=$('#main');if((location.hash.slice(1)||'home')!=='ki
 
 /* ---------- Kitchen tabs ---------- */
 function kTabs(){const n=Object.values(S.shop||{}).filter(x=>!x.done&&x.src!=='check').length;const t=view.ktab||'recipes';
-  return `<div class="chips ktabs" id="ktabs" role="tablist">${[['recipes','Recipes'],['plan','Plan'],['shop','Shopping'+(n?` <small>${n}</small>`:'')]].map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${t===k}" data-kp="ktab" data-t="${k}">${l}</button>`).join('')}</div>`}
-function kBody(){const t=view.ktab||'recipes';return t==='plan'?vPlan():t==='shop'?vShop():kRecipes()}
+  return `<div class="chips ktabs" id="ktabs" role="tablist">${[['recipes','Recipes'],['plan','Plan'],['shop','Shopping'+(n?` <small>${n}</small>`:'')],['pantry','Pantry']].map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${t===k}" data-kp="ktab" data-t="${k}">${l}</button>`).join('')}</div>`}
+function kBody(){migrateStaples();const t=view.ktab||'recipes';return t==='plan'?vPlan():t==='shop'?vShop():t==='pantry'?vPantry():kRecipes()}
 
 /* ---------- plan ---------- */
 function vPlan(){const m=curWeek(),t=today();const days=[...Array(7)].map((_,i)=>addD(m,i));
@@ -1407,7 +1419,7 @@ function vPlan(){const m=curWeek(),t=today();const days=[...Array(7)].map((_,i)=
   return `<div class="wkbar"><button class="btn sm" data-kp="wk" data-d="-1" aria-label="Previous week">‹</button><div class="wkl"><b>${esc(weekLbl(m))}</b>${view.pwk?`<button class="linkbtn small" data-kp="wk" data-d="0">Back to this week</button>`:'<span class="small muted">This week</span>'}</div><button class="btn sm" data-kp="wk" data-d="1" aria-label="Next week">›</button></div>
   <div class="pdays">${days.map(d=>`<div class="pday${d===t?' today':''}${d<t?' past':''}"><div class="pdh">${d===t?'Today · ':''}${esc(dayLbl(d))}</div>
     ${SLOTS.map(([s,l])=>{const ms=mealsOn(d,s);return `<div class="pslot"><span class="pl small muted">${l}</span><div class="pdishes">${ms.map(x=>`<span class="dish${x.rid?'':' txt'}">${x.rid||x.lo?`<button class="dn" data-kp="dopen" data-id="${esc(x.rid||x.lo)}">${esc(mealTitle(x))}</button>`:`<span class="dn">${esc(mealTitle(x))}</span>`}${x.cooked?'<span class="small muted" aria-label="cooked">✓</span>':''}${x.serves?`<span class="small muted">×${x.serves}</span>`:''}<button class="dx" data-kp="ddel" data-id="${esc(x.id)}" aria-label="Remove ${esc(mealTitle(x))}">×</button></span>`).join('')}<button class="padd" data-kp="mpick" data-d="${d}" data-s="${s}" aria-label="Add to ${l.toLowerCase()} on ${esc(dayLbl(d))}">+ Add</button></div></div>`}).join('')}</div>`).join('')}</div>
-  <section class="panel"><h3>Shopping for this week</h3><p class="small muted">Adds the ingredients for every planned recipe from ${m<t&&addD(m,6)>=t?'today':'this week'} on, sorted by aisle. Things in your cupboard staples are listed separately for you to check.</p>
+  <section class="panel"><h3>Shopping for this week</h3><p class="small muted">Adds the ingredients for every planned recipe from ${m<t&&addD(m,6)>=t?'today':'this week'} on, sorted by aisle. Anything your pantry says you have is listed separately for you to check.</p>
     <button class="btn pri" data-kp="mklist" ${planned?'':'disabled'}>Add to shopping list</button></section>`}
 
 function mpickSheet(){const s=view.sheet;const ms=mealsOn(s.d,s.slot);const q=norm(s.q||'');const sl=(SLOTS.find(x=>x[0]===s.slot)||[])[1];
@@ -1419,7 +1431,8 @@ function mpickSheet(){const s=view.sheet;const ms=mealsOn(s.d,s.slot);const q=no
   <div class="chips"><button class="chip" aria-pressed="${!s.ty}" data-kp="pty" data-t="">All</button>${RTYPES.filter(([k])=>recipes().some(r=>r.rtype===k)).map(([k,l])=>`<button class="chip" aria-pressed="${s.ty===k}" data-kp="pty" data-t="${k}">${l}</button>`).join('')}</div>
   <div id="mplist">${mpickList()}</div>
   <form data-kpf="mtext" class="form"><input type="text" name="t" placeholder="Or write something, e.g. Leftovers" autocomplete="off"><button class="btn">Add</button></form>
-  <div class="chips">${['Leftovers','Eating out','Takeaway','Freezer meal'].map(x=>`<button class="chip" data-kp="mquick" data-t="${x}">${x}</button>`).join('')}</div>
+  <div class="chips">${['Leftovers','Eating out','Takeaway'].map(x=>`<button class="chip" data-kp="mquick" data-t="${x}">${x}</button>`).join('')}</div>
+  ${(()=>{const fz=pantry('freezer').filter(x=>x.st!=='out');return fz.length?`<div class="chiplbl small muted">From your freezer</div><div class="chips">${fz.map(x=>`<button class="chip" data-kp="mfreeze" data-id="${esc(x.id)}">${esc(x.name)}${x.n?` · ${x.n}`:''}</button>`).join('')}</div>`:''})()}
   <button class="btn pri" data-act="close">Done</button>`}
 function mpickList(){const s=view.sheet;const w=norm(s.q||'').split(' ').filter(Boolean);let rs=recipes();if(s.ty)rs=rs.filter(r=>r.rtype===s.ty);
   if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' ')].join(' '));return w.every(x=>n.includes(x))});
@@ -1443,7 +1456,7 @@ function fmtRange(lo,hi,u){if(hi==null||Math.abs(hi-lo)<1e-9)hi=lo;
   if((u==='g'||u==='ml')&&hi>=1000){const k=n=>String(Math.round(n/50)*50/1000);return k(lo)+'–'+k(hi)+(u==='g'?'kg':'l')}
   const n=v=>fmtQ(v,u).trim();return n(lo)+'–'+n(hi)+(u?(u==='g'||u==='ml'?'':' ')+u:'')}
 function buildList(){const m=curWeek(),t=today(),from=m<t?t:m,to=addD(m,6);const need={},checks={};
-  const staples=Object.values(S.staples||{});const isStaple=k=>staples.find(x=>x.key===k||(' '+k+' ').includes(' '+x.key+' '));
+  const isStaple=k=>inPantry(k);
   for(const x of Object.values(S.meals||{})){if(x.d<from||x.d>to||!x.rid)continue;const r=S.recipes[x.rid];if(!r)continue;const us=isUS(r);const k=x.serves&&r.serves?x.serves/r.serves:1;
     for(const o0 of r.ings||[]){if(!o0||o0.h)continue;const p=o0.raw?parseIng(o0.raw)||o0:o0;if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||o0.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const key=shopKey(name);if(!key||SKIP_ING.test(key))continue;
       const st=isStaple(key);if(st){(checks[st.key]=checks[st.key]||{name:st.name,for:new Set()}).for.add(r.title);continue}
@@ -1470,16 +1483,12 @@ function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x
   return `<section><h3>Food <small>${food.length}</small></h3>
     <form data-kpf="shopadd" class="form addrow"><input type="text" name="t" placeholder="Add an item, e.g. 2 lemons" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
     ${byAisle.length?byAisle.map(([l,xs])=>`<div class="aisle small muted">${esc(l)}</div><div class="list">${xs.map(shopRow).join('')}</div>`).join(''):'<div class="empty">Nothing on the list. Add items here, or plan some meals and add them from Plan.</div>'}</section>
-  ${chk.length?`<section><h3>From your cupboard <small>check you have</small></h3><div class="list">${chk.map(x=>`<div class="li"><span class="grow">${esc(x.name)}${x.for&&x.for.length?`<span class="meta" style="display:block">for ${esc(x.for.join(', '))}</span>`:''}</span><button class="btn sm" data-kp="needit" data-id="${esc(x.id)}">Need it</button><button class="btn sm" data-kp="haveit" data-id="${esc(x.id)}">Got it</button></div>`).join('')}</div></section>`:''}
+  ${chk.length?`<section><h3>From your pantry <small>check you have</small></h3><div class="list">${chk.map(x=>`<div class="li"><span class="grow">${esc(x.name)}${x.for&&x.for.length?`<span class="meta" style="display:block">for ${esc(x.for.join(', '))}</span>`:''}</span><button class="btn sm" data-kp="needit" data-id="${esc(x.id)}">Need it</button><button class="btn sm" data-kp="haveit" data-id="${esc(x.id)}">Got it</button></div>`).join('')}</div></section>`:''}
   <section class="beautysec"><h3>Toiletries & beauty <small>${beauty.length}</small></h3>
     <form data-kpf="shopadd" data-aisle="beauty" class="form addrow"><input type="text" name="t" placeholder="Add an item, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
     ${beauty.length?`<div class="list">${beauty.sort((a,b)=>a.name.localeCompare(b.name)).map(shopRow).join('')}</div>`:''}</section>
-  ${got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><button class="btn sm" data-kp="sclear">Clear ticked</button></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:''}
-  <section><details class="panel staples"${view.stOpen?' open':''}><summary><b>Cupboard staples</b> <span class="small muted">${stp.length?stp.length+' · ':''}things you keep in, left off lists made from the plan</span></summary>
-    <form data-kpf="stapleadd" class="form addrow"><input type="text" name="t" placeholder="Add a staple, e.g. olive oil" autocomplete="off"><button class="btn">Add</button></form>
-    ${stp.length?`<div class="list">${stp.map(x=>`<div class="li"><span class="grow">${esc(x.name)}</span><button class="btn sm" data-kp="stlow" data-id="${esc(x.id)}">Running low</button><button class="x" data-kp="stdel" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.name)}">×</button></div>`).join('')}</div>`:''}
-    ${(()=>{const have=new Set(stp.map(x=>x.key));const sug=['Salt','Black pepper','Olive oil','Vegetable oil','Plain flour','Caster sugar','Stock cubes','Soy sauce','Dried oregano','Ground cumin','Paprika','Chilli flakes','Garlic','Butter'].filter(x=>!have.has(shopKey(x)));return sug.length?`<div class="small muted">Quick add</div><div class="chips">${sug.map(x=>`<button class="chip" data-kp="stquick" data-t="${x}">+ ${x}</button>`).join('')}</div>`:''})()}
-  </details></section>`}
+  ${got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><span class="rbtns"><button class="btn sm" data-kp="topantry">Put in pantry</button><button class="btn sm" data-kp="sclear">Clear</button></span></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:''}
+  <p class="small muted">Staples and what you have in now live in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button>. Ticked food can go straight in with <b>Put in pantry</b>.</p>`}
 function shopEditSheet(){const x=S.shop[view.sheet.id];if(!x)return '';
   return `<div class="sh-top"><span></span><span class="small muted">Shopping item</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form data-kpf="shopedit" class="form"><label class="f" style="flex-basis:100%">Item<input type="text" name="name" value="${esc(x.name)}" required></label>
@@ -1516,7 +1525,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'stdel':{if(S.staples[id]){delete S.staples[id];S.del[id]=now();persist();view.stOpen=1;kRefresh()}break}
   case'stlow':{const x=S.staples[id];if(x){addShop(x.name,x.aisle&&x.aisle!=='other'?x.aisle:null);persist();view.stOpen=1;kRefresh();toast(x.name+' added to the list')}break}
   }});
-function addStaple(name){const n=prettyName(name)||String(name).trim();if(!n)return;const key=shopKey(n);S.staples=S.staples||{};if(Object.values(S.staples).some(x=>x.key===key))return;put('staples',{id:uid(),name:n,key,aisle:guessAisle(n)},true);persist()}
+function addStaple(name){const n=prettyName(name)||String(name).trim();if(!n)return;const key=shopKey(n);S.pantry=S.pantry||{};const ex=Object.values(S.pantry).find(x=>x.zone!=='ready'&&x.key===key);if(ex){ex.keep=1;ex.st='have';put('pantry',ex,true)}else put('pantry',{id:uid(),name:n,key,zone:'cupboard',st:'have',keep:1},true);persist()}
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['shopadd','stapleadd','mtext','shopedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f),k=f.dataset.kpf,s=view.sheet;
   if(k==='shopadd'){const v=String(d.get('t')||'');if(v.trim()){addShop(v,f.dataset.aisle||null);persist();const inp=f.querySelector('input');const keep=document.activeElement===inp;const idx=[...document.querySelectorAll('form[data-kpf=shopadd]')].indexOf(f);kRefresh();const nf=document.querySelectorAll('form[data-kpf=shopadd]')[idx];const ni=nf&&nf.querySelector('input');if(ni){ni.value='';if(keep)ni.focus()}}return}
   if(k==='stapleadd'){addStaple(d.get('t'));view.stOpen=1;kRefresh();const ni=$('form[data-kpf=stapleadd] input');if(ni){ni.value='';ni.focus()}return}
@@ -1535,8 +1544,8 @@ function markCooked(rid,mealId,d){const r=S.recipes[rid];if(!r)return null;const
 function unCook(rid,eid,mealId){const r=S.recipes[rid];if(r){r.cooked=(r.cooked||[]).filter(x=>x.id!==eid);put('recipes',r,true)}const m=mealId&&S.meals[mealId];if(m){m.cooked=0;put('meals',m,true)}persist()}
 function cookedLine(r){const c=r.cooked||[];if(!c.length)return '';const l=lastCooked(r);return `Made ${c.length===1?'once':c.length+' times'} · last ${ago(l)}`}
 function cookLogHTML(r){const s=view.sheet;const c=[...(r.cooked||[])].sort((a,b)=>b.d.localeCompare(a.d));
-  return `<section class="rsec"><h3>Cook log${c.length?` <small>${c.length}</small>`:''}</h3>
-  ${s.noteFor?`<form data-kpf="cooknote" class="form"><label class="f" style="flex-basis:100%">How did it go? <span class="small muted">optional, e.g. needed more salt</span><input type="text" name="n" autocomplete="off" enterkeyhint="done"></label><button class="btn pri">Save note</button><button type="button" class="btn" data-kp="notenot">Skip</button></form>`:''}
+  return `<section class="rsec clog"><h3>Cook log${c.length?` <small>${c.length}</small>`:''}</h3>
+  ${s.noteFor?`<form data-kpf="cooknote" class="form"><label class="f" style="flex-basis:100%">How did it go? <span class="small muted">optional, e.g. needed more salt</span><input type="text" name="n" autocomplete="off" enterkeyhint="done"></label><button class="btn pri">Save note</button><button type="button" class="btn" data-kp="notenot">Skip</button></form>${usedUpHTML(r)}`:''}
   ${c.length?`<div class="list">${c.slice(0,12).map(x=>`<div class="li"><span class="grow">${esc(fmtDate(x.d))}${x.n?`<span class="meta" style="display:block">${esc(x.n)}</span>`:''}</span><button class="x" data-kp="cookdel" data-id="${esc(x.id)}" aria-label="Remove this entry">×</button></div>`).join('')}</div>`:'<p class="small muted">Tap <b>Cooked it</b> when you make this, to keep track of when you last had it.</p>'}</section>`}
 
 /* steps that need doing ahead: soaking, marinating, defrosting, chilling */
@@ -1586,6 +1595,103 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   }});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset.kpf!=='cooknote')return;e.preventDefault();e.stopImmediatePropagation();const s=view.sheet,r=S.recipes[s.id];const n=String(new FormData(f).get('n')||'').trim();
   if(r&&n){const x=(r.cooked||[]).find(c=>c.id===s.noteFor);if(x){x.n=n;put('recipes',r,true);persist()}}s.noteFor=null;if(document.activeElement)document.activeElement.blur();renderSheet();toast(n?'Note saved':'Logged')},true);
+
+/* ===================== Kitchen: pantry & Be Ready ===================== */
+/* pantry: {id,name,key,zone:'fridge'|'freezer'|'cupboard'|'ready',st:'have'|'low'|'out',keep?,since?,n?(freezer portions)
+            ready only: have,want,unit,bb:'YYYY-MM-DD',per?(scales with people)} */
+const ZONES=[['fridge','Fridge'],['freezer','Freezer'],['cupboard','Cupboard'],['ready','Be Ready']];
+const pantry=z=>Object.values(S.pantry||{}).filter(x=>!z||x.zone===z);
+const ST_NEXT={have:'low',low:'out',out:'have'},ST_LBL={have:'Have',low:'Low',out:'Out'};
+const zoneFromAisle=a=>a==='frozen'?'freezer':['meat','dairy','veg'].includes(a)?'fridge':['beauty','household','check'].includes(a)?null:'cupboard';
+const pMatch=(key,x)=>x.key===key||(' '+key+' ').includes(' '+x.key+' ')||(' '+x.key+' ').includes(' '+key+' ');
+const inPantry=key=>pantry().find(x=>x.zone!=='ready'&&x.st!=='out'&&pMatch(key,x));
+const readyPeople=()=>Math.max(1,cfg.readyPeople||1);
+const readyWant=x=>x.per?Math.ceil((x.want||1)*readyPeople()):(x.want||1);
+const daysTo=iso=>iso?Math.round((new Date(iso+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5):null;
+const READY_KIT=[['Bottled water',9,'litres',1],['Tinned meat or fish',3,'tins',1],['Tinned vegetables or beans',3,'tins',1],['Tinned fruit',2,'tins',1],['Ready-to-eat soup or meals',2,'tins',1],['Crackers or oatcakes',1,'packs',1],['Dried fruit',1,'bags',1],['Nuts',1,'bags',1],['Cereal bars',3,'bars',1],['Long-life (UHT) milk',1,'cartons',0],['Peanut butter',1,'jars',0],['Manual tin opener',1,'',0]];
+/* staples move into the pantry as "always keep" cupboard items (same id on every device, so no doubles) */
+function migrateStaples(){const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
+  for(const x of st){const id='p_'+x.id;if(!S.pantry[id]&&!S.del[id])S.pantry[id]={id,name:x.name,key:x.key,zone:'cupboard',st:'have',keep:1,u:now()};delete S.staples[x.id];S.del[x.id]=now()}persist()}
+
+function pRow(x){const z=x.zone,age=x.since?daysTo(x.since):null;const meta=[x.keep?'Always keep':'',z==='freezer'&&x.since?`in since ${fmtDate(x.since)}`:'',z==='fridge'&&x.since&&age<=-4&&x.st!=='out'?`<span class="over">bought ${ago(x.since)}</span>`:'',z==='freezer'&&x.n?`${x.n} portion${x.n===1?'':'s'}`:''].filter(Boolean).join(' · ');
+  const onList=Object.values(S.shop||{}).some(s=>!s.done&&s.key===x.key&&s.src!=='check');
+  return `<div class="li${x.st==='out'?' pout':''}"><button class="stpill st-${x.st}" data-kp="pst" data-id="${esc(x.id)}" aria-label="${esc(x.name)}: ${ST_LBL[x.st]}, tap to change">${ST_LBL[x.st]}</button><button class="grow plain" data-kp="pedit" data-id="${esc(x.id)}">${esc(x.name)}${meta?`<span class="meta" style="display:block">${meta}</span>`:''}</button>${x.st!=='have'?(onList?'<span class="small muted">on list</span>':`<button class="btn sm" data-kp="plist" data-id="${esc(x.id)}">Add to list</button>`):''}</div>`}
+function readyRow(x){const w=readyWant(x),h=x.have||0,d=daysTo(x.bb);const warn=d!=null&&d<=60;const u=w===1?(x.unit||'').replace(/(?<=[^s])s$/,''):(x.unit||'');
+  return `<div class="li"><button class="grow plain" data-kp="pedit" data-id="${esc(x.id)}">${esc(x.name)}<span class="meta" style="display:block">${h>=w?'✓ ':''}${h} of ${w}${u?' '+esc(u):''}${x.bb?` · ${warn?`<span class="over">${d<0?'past its date':'use by'} ${esc(fmtDate(x.bb))}</span>`:'use by '+esc(fmtDate(x.bb))}`:''}</span></button>
+  <div class="rstep"><button class="btn sm" data-kp="rhave" data-d="-1" data-id="${esc(x.id)}" aria-label="One fewer">−</button><button class="btn sm" data-kp="rhave" data-d="1" data-id="${esc(x.id)}" aria-label="One more">+</button></div></div>`}
+function vPantry(){const t=today();
+  const zone=(z,l,hint)=>{const xs=pantry(z).sort((a,b)=>(a.st==='out')-(b.st==='out')||(b.keep?1:0)-(a.keep?1:0)||a.name.localeCompare(b.name));
+    return `<section><h3>${l} <small>${xs.filter(x=>x.st!=='out').length}</small></h3>
+    <form data-kpf="padd" data-zone="${z}" class="form addrow"><input type="text" name="t" placeholder="${hint}" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
+    ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}</section>`};
+  const rd=pantry('ready').sort((a,b)=>a.name.localeCompare(b.name));const ok=rd.filter(x=>(x.have||0)>=readyWant(x)).length;const exp=rd.filter(x=>x.bb&&daysTo(x.bb)<=60).length;
+  return `<div class="ptop"><button class="btn pri" data-kp="cancook">What can I make?</button><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>
+  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}
+  <section class="readysec"><h3>Be Ready <small>${rd.length?`${ok} of ${rd.length} stocked`:'emergency supplies'}</small></h3>
+    <p class="small muted">Food and water to last 3 days without power, water or shops: food that needs no cooking or fridge, and 3 litres of water per person per day. Stock what you’d normally eat and swap things in before their dates.</p>
+    <div class="servrow"><span class="small muted">For</span><button class="btn sm" data-kp="rpeople" data-d="-1" aria-label="Fewer people">−</button><b>${readyPeople()} ${readyPeople()===1?'person':'people'}</b><button class="btn sm" data-kp="rpeople" data-d="1" aria-label="More people">+</button></div>
+    ${exp?`<p class="over small">${exp} item${exp===1?'':'s'} past or near ${exp===1?'its':'their'} date. Use ${exp===1?'it':'them'} up and replace.</p>`:''}
+    ${rd.length?`<div class="list">${rd.map(readyRow).join('')}</div>${rd.some(x=>(x.have||0)<readyWant(x))?`<button class="btn" data-kp="rlist">Add what’s missing to the list</button>`:''}`:`<button class="btn" data-kp="rkit">Add the suggested kit</button>`}
+    <form data-kpf="padd" data-zone="ready" class="form addrow"><input type="text" name="t" placeholder="Add your own, e.g. tinned rice pudding" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
+  </section>`}
+function pEditSheet(){const x=S.pantry[view.sheet.id];if(!x)return '';const r=x.zone==='ready';
+  return `<div class="sh-top"><span></span><span class="small muted">${r?'Be Ready item':'Pantry item'}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <form data-kpf="pedit" class="form"><label class="f" style="flex-basis:100%">Item<input type="text" name="name" value="${esc(x.name)}" required></label>
+  ${r?`<label class="f">Have<input type="number" name="have" min="0" inputmode="numeric" value="${x.have||0}"></label><label class="f">Want${x.per?' per person':''}<input type="number" name="want" min="0" inputmode="decimal" step="any" value="${x.want||1}"></label><label class="f">Unit<input type="text" name="unit" value="${esc(x.unit||'')}" placeholder="tins, litres…"></label>
+    <label class="f">Use by<input type="date" name="bb" value="${esc(x.bb||'')}"></label><label class="chk" style="flex-basis:100%"><input type="checkbox" name="per" ${x.per?'checked':''}> Scale with the number of people</label>`
+  :`<label class="f">Where<select name="zone">${ZONES.filter(z=>z[0]!=='ready').map(([k,l])=>`<option value="${k}" ${x.zone===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    ${x.zone==='freezer'?`<label class="f">Portions<input type="number" name="n" min="0" inputmode="numeric" value="${x.n||''}" placeholder="optional"></label>`:''}
+    <label class="f">${x.zone==='freezer'?'In since':'Bought'}<input type="date" name="since" value="${esc(x.since||'')}"></label>
+    <label class="chk" style="flex-basis:100%"><input type="checkbox" name="keep" ${x.keep?'checked':''}> Always keep in (a staple, so it isn’t added from the plan)</label>`}
+  <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Save</button><button type="button" class="btn danger" data-kp="pdel" data-id="${esc(x.id)}">Remove</button></div></form>`}
+
+/* what can I make with what's in */
+function canCookList(use){const out=[];
+  for(const r of recipes()){const ings=ingsOf(r).filter(o=>o&&!o.h);if(!ings.length)continue;let have=0,used=[],miss=[];
+    for(const o of ings){const name=prettyName(o.item||o.raw);const key=shopKey(name);if(!key||SKIP_ING.test(key)){have++;continue}const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
+    out.push({r,have,total:ings.length,used:[...new Set(used)],miss})}
+  return out.sort((a,b)=>b.used.length-a.used.length||a.miss.length-b.miss.length||b.have/b.total-a.have/a.total).filter(x=>x.have>0)}
+function canCookSheet(){const s=view.sheet;s.use=s.use||new Set();const fr=pantry().filter(x=>x.zone!=='ready'&&!x.keep&&x.st!=='out').sort((a,b)=>(a.since||'9').localeCompare(b.since||'9'));
+  const list=canCookList(s.use);
+  return `<div class="sh-top"><span></span><span class="small muted">What can I make?</span><button class="x" data-act="close" aria-label="Close">×</button></div>
+  ${fr.length?`<div class="chiplbl small muted">Use up (tap to put first)</div><div class="chips">${fr.map(x=>`<button class="chip" aria-pressed="${s.use.has(x.id)}" data-kp="cuse" data-id="${esc(x.id)}">${esc(x.name)}${x.zone==='fridge'&&x.since&&daysTo(x.since)<=-4?' ·  old':''}</button>`).join('')}</div>`:''}
+  ${!pantry().length?'<div class="empty">Your pantry is empty. Add what’s in your fridge and cupboards first.</div>':list.length?`<div class="list">${list.slice(0,40).map(x=>`<button class="li plain" style="width:100%;text-align:left" data-kp="dopen" data-id="${esc(x.r.id)}"><span class="grow"><b>${esc(x.r.title)}</b><span class="meta" style="display:block">${x.miss.length?`Have ${x.have} of ${x.total} · need ${esc(x.miss.slice(0,4).join(', '))}${x.miss.length>4?'…':''}`:'You have everything'}${x.used.length?` · uses ${esc(x.used.join(', '))}`:''}</span></span>${x.miss.length?'':'<span class="small" style="color:var(--acc)">✓</span>'}</button>`).join('')}</div>`:'<div class="empty">None of your recipes use what you have in yet.</div>'}`}
+
+/* after "Cooked it": which pantry things did it use up? */
+function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>shopKey(prettyName(o.item||o.raw))).filter(Boolean));
+  const xs=pantry().filter(x=>x.zone!=='ready'&&!x.keep&&[...keys].some(k=>pMatch(k,x)));if(!xs.length)return '';
+  return `<div><div class="chiplbl small muted">Used anything up?</div><div class="chips">${xs.map(x=>`<button type="button" class="chip" aria-pressed="${x.st==='out'}" data-kp="pusedup" data-id="${esc(x.id)}">${esc(x.name)}${x.st==='out'?' · out':''}</button>`).join('')}</div></div>`}
+
+function pAdd(z,text){const raw=String(text||'').trim();if(!raw)return;const name=prettyName(raw)||raw;const key=shopKey(name);S.pantry=S.pantry||{};
+  if(z==='ready'){put('pantry',{id:uid(),name,key,zone:'ready',have:0,want:1,unit:'',per:0},true);return}
+  const ex=pantry().find(x=>x.zone===z&&x.key===key);if(ex){ex.st='have';ex.since=today();put('pantry',ex,true);return}
+  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:z==='cupboard'?'':today()},true)}
+function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key);
+  if(ex){ex.st='have';if(ex.zone!=='cupboard')ex.since=today();put('pantry',ex,true)}else put('pantry',{id:uid(),name:x.name,key:x.key,zone:z,st:'have',since:z==='cupboard'?'':today()},true);n++}
+  delete S.shop[x.id];S.del[x.id]=now()}persist();return n}
+
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp,id=b.dataset.id,s=view.sheet;
+  switch(a){
+  case'pst':{const x=S.pantry[id];if(x){x.st=ST_NEXT[x.st]||'have';if(x.st==='have'&&x.zone==='fridge')x.since=today();put('pantry',x,true);persist();kRefresh()}break}
+  case'plist':{const x=S.pantry[id];if(x){addShop(x.name,null);persist();kRefresh();toast(x.name+' added to the list')}break}
+  case'pedit':openSheet({kind:'pedit',id});break;
+  case'pdel':{if(S.pantry[id]){delete S.pantry[id];S.del[id]=now();persist()}closeSheet();break}
+  case'rhave':{const x=S.pantry[id];if(x){x.have=Math.max(0,(x.have||0)+ +b.dataset.d);put('pantry',x,true);persist();kRefresh()}break}
+  case'rpeople':cfg.readyPeople=Math.max(1,readyPeople()+ +b.dataset.d);ls.set('shelf.cfg',cfg);kRefresh();break;
+  case'rkit':for(const [n,w,u,per] of READY_KIT)if(!pantry('ready').some(x=>x.key===shopKey(n)))put('pantry',{id:uid(),name:n,key:shopKey(n),zone:'ready',have:0,want:w,unit:u,per},true);persist();kRefresh();break;
+  case'rlist':{let n=0;for(const x of pantry('ready')){const need=readyWant(x)-(x.have||0);if(need>0&&!Object.values(S.shop||{}).some(s=>!s.done&&s.key===x.key)){put('shop',{id:uid(),name:x.name,key:x.key,q:need+(x.unit?' '+x.unit:''),aisle:guessAisle(x.name),done:false,src:'own',for:['Be Ready']},true);n++}}persist();kRefresh();toast(n?`${n} item${n===1?'':'s'} added to the list`:'Already on the list');break}
+  case'cancook':openSheet({kind:'cancook'});$('#sheet').scrollTop=0;break;
+  case'cuse':{s.use=s.use||new Set();s.use.has(id)?s.use.delete(id):s.use.add(id);renderSheet();break}
+  case'pusedup':{const x=S.pantry[id];if(x){x.st=x.st==='out'?'have':'out';put('pantry',x,true);persist();renderSheet()}break}
+  case'topantry':{const n=shopToPantry();kRefresh();toast(n?`${n} item${n===1?'':'s'} put in the pantry`:'Cleared');break}
+  case'mfreeze':{const x=S.pantry[id];if(!x||!s)break;put('meals',{id:uid(),d:s.d,slot:s.slot,text:'From the freezer: '+x.name},true);if(x.n){x.n--;if(x.n<=0)x.st='out'}put('pantry',x,true);persist();renderSheet();kRefresh();break}
+  }});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['padd','pedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f);
+  if(f.dataset.kpf==='padd'){const z=f.dataset.zone;pAdd(z,d.get('t'));persist();const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}] input`);if(ni){ni.value='';if(keep)ni.focus()}return}
+  const x=S.pantry[view.sheet.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name;Object.assign(x,{name,key:shopKey(name)});
+  if(x.zone==='ready')Object.assign(x,{have:Math.max(0,+d.get('have')||0),want:Math.max(0,+d.get('want')||0),unit:String(d.get('unit')||'').trim(),bb:String(d.get('bb')||''),per:d.get('per')?1:0});
+  else Object.assign(x,{zone:String(d.get('zone')||x.zone),since:String(d.get('since')||''),keep:d.get('keep')?1:0,n:d.has('n')?(+d.get('n')||0):x.n});
+  put('pantry',x,true);persist();closeSheet()},true);
 function vFriends(){if(view.grp&&!S.groups[view.grp])view.grp=null;const gs=groupsSorted(),g=view.grp&&S.groups[view.grp];
   let fs=friendsSorted();if(g)fs=fs.filter(f=>(f.groups||[]).includes(g.id));
   const gname=id=>S.groups[id]&&S.groups[id].name;
@@ -1707,7 +1813,7 @@ function renderAll(){const r=(location.hash.slice(1)||'home');renderNav(r);const
   const prevQ=document.activeElement&&document.activeElement.id==='q';
   if(editingIn(m)){deferred=true}else m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
   if(prevQ&&!deferred){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
-  $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&view.ktab==='plan')$('#fab').hidden=true;
+  $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&['plan','pantry'].includes(view.ktab))$('#fab').hidden=true;
   if(view.sheet&&!['redit','radd'].includes(view.sheet.kind))renderSheet();pill()}
 
 /* ---------- sheets ---------- */
@@ -1721,6 +1827,8 @@ function renderSheet(){const s=view.sheet,el=$('#sheet');if(editingIn(el)){defer
   else if(s.kind==='redit'){snapRecipeForm();el.innerHTML=reditSheet()}
   else if(s.kind==='mpick'){el.innerHTML=mpickSheet()}
   else if(s.kind==='toplan'){if(!S.recipes[s.rid]){closeSheet();return}el.innerHTML=toPlanSheet()}
+  else if(s.kind==='pedit'){if(!S.pantry[s.id]){closeSheet();return}el.innerHTML=pEditSheet()}
+  else if(s.kind==='cancook'){el.innerHTML=canCookSheet()}
   else if(s.kind==='shopedit'){if(!S.shop[s.id]){closeSheet();return}el.innerHTML=shopEditSheet()}
   else if(s.kind==='recipe'){if(!S.recipes[s.id]){closeSheet();return}el.innerHTML=recipeSheet()}
   else if(s.kind==='add'){if(el.dataset.kind==='add'&&el.querySelector('#aq')){paintResults();return}el.innerHTML=addSheet()}
