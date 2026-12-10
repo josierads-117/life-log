@@ -260,6 +260,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .chips:last-child,.f .chips,.form .chips,.panel .chips{margin-bottom:0}
 .chiplbl{margin:0 0 var(--s1);line-height:1.3}
 .chips+.chiplbl{margin-top:0}
+.list+.chiplbl,.list+.chips,.list+.btn,.list+form,.list+p{margin-top:var(--s3)}
 section{margin:0 0 var(--s5)}
 section>h3{margin:0 0 var(--s2)}
 #sheet>*+*:not(.sh-top){margin-top:var(--s3)}
@@ -1488,7 +1489,7 @@ function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x
     <form data-kpf="shopadd" data-aisle="beauty" class="form addrow"><input type="text" name="t" placeholder="Add an item, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
     ${beauty.length?`<div class="list">${beauty.sort((a,b)=>a.name.localeCompare(b.name)).map(shopRow).join('')}</div>`:''}</section>
   ${got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><span class="rbtns"><button class="btn sm" data-kp="topantry">Put in pantry</button><button class="btn sm" data-kp="sclear">Clear</button></span></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:''}
-  <p class="small muted">Staples and what you have in now live in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button>. Ticked food can go straight in with <b>Put in pantry</b>.</p>`}
+  <p class="small muted">Staples and what you have in now live in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button>. Ticked food and toiletries can go straight in with <b>Put in pantry</b>.</p>`}
 function shopEditSheet(){const x=S.shop[view.sheet.id];if(!x)return '';
   return `<div class="sh-top"><span></span><span class="small muted">Shopping item</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form data-kpf="shopedit" class="form"><label class="f" style="flex-basis:100%">Item<input type="text" name="name" value="${esc(x.name)}" required></label>
@@ -1599,12 +1600,13 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset
 /* ===================== Kitchen: pantry & Be Ready ===================== */
 /* pantry: {id,name,key,zone:'fridge'|'freezer'|'cupboard'|'ready',st:'have'|'low'|'out',keep?,since?,n?(freezer portions)
             ready only: have,want,unit,bb:'YYYY-MM-DD',per?(scales with people)} */
-const ZONES=[['fridge','Fridge'],['freezer','Freezer'],['cupboard','Cupboard'],['ready','Be Ready']];
+const ZONES=[['fridge','Fridge'],['freezer','Freezer'],['cupboard','Cupboard'],['spices','Spice rack'],['toiletries','Toiletries & beauty'],['ready','Be Ready']];
+const FOODZ=z=>!['ready','toiletries'].includes(z);
 const pantry=z=>Object.values(S.pantry||{}).filter(x=>!z||x.zone===z);
 const ST_NEXT={have:'low',low:'out',out:'have'},ST_LBL={have:'Have',low:'Low',out:'Out'};
-const zoneFromAisle=a=>a==='frozen'?'freezer':['meat','dairy','veg'].includes(a)?'fridge':['beauty','household','check'].includes(a)?null:'cupboard';
+const zoneFromAisle=a=>a==='frozen'?'freezer':a==='herbs'?'spices':['meat','dairy','veg'].includes(a)?'fridge':a==='beauty'?'toiletries':['household','check'].includes(a)?null:'cupboard';
 const pMatch=(key,x)=>x.key===key||(' '+key+' ').includes(' '+x.key+' ')||(' '+x.key+' ').includes(' '+key+' ');
-const inPantry=key=>pantry().find(x=>x.zone!=='ready'&&x.st!=='out'&&pMatch(key,x));
+const inPantry=key=>pantry().find(x=>FOODZ(x.zone)&&x.st!=='out'&&pMatch(key,x));
 const readyPeople=()=>Math.max(1,cfg.readyPeople||1);
 const readyWant=x=>x.per?Math.ceil((x.want||1)*readyPeople()):(x.want||1);
 const daysTo=iso=>iso?Math.round((new Date(iso+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5):null;
@@ -1623,10 +1625,11 @@ function vPantry(){const t=today();
   const zone=(z,l,hint)=>{const xs=pantry(z).sort((a,b)=>(a.st==='out')-(b.st==='out')||(b.keep?1:0)-(a.keep?1:0)||a.name.localeCompare(b.name));
     return `<section><h3>${l} <small>${xs.filter(x=>x.st!=='out').length}</small></h3>
     <form data-kpf="padd" data-zone="${z}" class="form addrow"><input type="text" name="t" placeholder="${hint}" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
-    ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}</section>`};
+    ${xs.length?`<div class="list">${xs.map(pRow).join('')}</div>`:''}
+    ${z==='spices'?(()=>{const have=new Set(xs.map(x=>x.key));const sug=['Salt','Black pepper','Smoked paprika','Ground cumin','Ground coriander','Turmeric','Chilli flakes','Cinnamon','Dried oregano','Garam masala','Bay leaves','Nutmeg'].filter(x=>!have.has(shopKey(x)));return sug.length?`<div class="chiplbl small muted">Quick add</div><div class="chips">${sug.map(x=>`<button class="chip" data-kp="spquick" data-t="${x}">+ ${x}</button>`).join('')}</div>`:''})():''}</section>`};
   const rd=pantry('ready').sort((a,b)=>a.name.localeCompare(b.name));const ok=rd.filter(x=>(x.have||0)>=readyWant(x)).length;const exp=rd.filter(x=>x.bb&&daysTo(x.bb)<=60).length;
   return `<div class="ptop"><button class="btn pri" data-kp="cancook">What can I make?</button><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>
-  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}
+  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}${zone('spices','Spice rack','Add a spice, e.g. smoked paprika')}${zone('toiletries','Toiletries & beauty','Add toiletries, e.g. shampoo')}
   <section class="readysec"><h3>Be Ready <small>${rd.length?`${ok} of ${rd.length} stocked`:'emergency supplies'}</small></h3>
     <p class="small muted">Food and water to last 3 days without power, water or shops: food that needs no cooking or fridge, and 3 litres of water per person per day. Stock what you’d normally eat and swap things in before their dates.</p>
     <div class="servrow"><span class="small muted">For</span><button class="btn sm" data-kp="rpeople" data-d="-1" aria-label="Fewer people">−</button><b>${readyPeople()} ${readyPeople()===1?'person':'people'}</b><button class="btn sm" data-kp="rpeople" data-d="1" aria-label="More people">+</button></div>
@@ -1641,7 +1644,7 @@ function pEditSheet(){const x=S.pantry[view.sheet.id];if(!x)return '';const r=x.
     <label class="f">Use by<input type="date" name="bb" value="${esc(x.bb||'')}"></label><label class="chk" style="flex-basis:100%"><input type="checkbox" name="per" ${x.per?'checked':''}> Scale with the number of people</label>`
   :`<label class="f">Where<select name="zone">${ZONES.filter(z=>z[0]!=='ready').map(([k,l])=>`<option value="${k}" ${x.zone===k?'selected':''}>${l}</option>`).join('')}</select></label>
     ${x.zone==='freezer'?`<label class="f">Portions<input type="number" name="n" min="0" inputmode="numeric" value="${x.n||''}" placeholder="optional"></label>`:''}
-    <label class="f">${x.zone==='freezer'?'In since':'Bought'}<input type="date" name="since" value="${esc(x.since||'')}"></label>
+    <label class="f">${x.zone==='freezer'?'In since':x.zone==='toiletries'?'Opened':'Bought'}<input type="date" name="since" value="${esc(x.since||'')}"></label>
     <label class="chk" style="flex-basis:100%"><input type="checkbox" name="keep" ${x.keep?'checked':''}> Always keep in (a staple, so it isn’t added from the plan)</label>`}
   <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Save</button><button type="button" class="btn danger" data-kp="pdel" data-id="${esc(x.id)}">Remove</button></div></form>`}
 
@@ -1651,7 +1654,7 @@ function canCookList(use){const out=[];
     for(const o of ings){const name=prettyName(o.item||o.raw);const key=shopKey(name);if(!key||SKIP_ING.test(key)){have++;continue}const p=inPantry(key);if(p){have++;if(use.has(p.id))used.push(p.name)}else miss.push(name)}
     out.push({r,have,total:ings.length,used:[...new Set(used)],miss})}
   return out.sort((a,b)=>b.used.length-a.used.length||a.miss.length-b.miss.length||b.have/b.total-a.have/a.total).filter(x=>x.have>0)}
-function canCookSheet(){const s=view.sheet;s.use=s.use||new Set();const fr=pantry().filter(x=>x.zone!=='ready'&&!x.keep&&x.st!=='out').sort((a,b)=>(a.since||'9').localeCompare(b.since||'9'));
+function canCookSheet(){const s=view.sheet;s.use=s.use||new Set();const fr=pantry().filter(x=>FOODZ(x.zone)&&!x.keep&&x.st!=='out').sort((a,b)=>(a.since||'9').localeCompare(b.since||'9'));
   const list=canCookList(s.use);
   return `<div class="sh-top"><span></span><span class="small muted">What can I make?</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${fr.length?`<div class="chiplbl small muted">Use up (tap to put first)</div><div class="chips">${fr.map(x=>`<button class="chip" aria-pressed="${s.use.has(x.id)}" data-kp="cuse" data-id="${esc(x.id)}">${esc(x.name)}${x.zone==='fridge'&&x.since&&daysTo(x.since)<=-4?' ·  old':''}</button>`).join('')}</div>`:''}
@@ -1659,22 +1662,23 @@ function canCookSheet(){const s=view.sheet;s.use=s.use||new Set();const fr=pantr
 
 /* after "Cooked it": which pantry things did it use up? */
 function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>shopKey(prettyName(o.item||o.raw))).filter(Boolean));
-  const xs=pantry().filter(x=>x.zone!=='ready'&&!x.keep&&[...keys].some(k=>pMatch(k,x)));if(!xs.length)return '';
+  const xs=pantry().filter(x=>FOODZ(x.zone)&&!x.keep&&[...keys].some(k=>pMatch(k,x)));if(!xs.length)return '';
   return `<div><div class="chiplbl small muted">Used anything up?</div><div class="chips">${xs.map(x=>`<button type="button" class="chip" aria-pressed="${x.st==='out'}" data-kp="pusedup" data-id="${esc(x.id)}">${esc(x.name)}${x.st==='out'?' · out':''}</button>`).join('')}</div></div>`}
 
 function pAdd(z,text){const raw=String(text||'').trim();if(!raw)return;const name=prettyName(raw)||raw;const key=shopKey(name);S.pantry=S.pantry||{};
   if(z==='ready'){put('pantry',{id:uid(),name,key,zone:'ready',have:0,want:1,unit:'',per:0},true);return}
   const ex=pantry().find(x=>x.zone===z&&x.key===key);if(ex){ex.st='have';ex.since=today();put('pantry',ex,true);return}
-  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:z==='cupboard'?'':today()},true)}
-function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key);
-  if(ex){ex.st='have';if(ex.zone!=='cupboard')ex.since=today();put('pantry',ex,true)}else put('pantry',{id:uid(),name:x.name,key:x.key,zone:z,st:'have',since:z==='cupboard'?'':today()},true);n++}
+  put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today()},true)}
+function shopToPantry(){let n=0;for(const x of Object.values(S.shop||{})){if(!x.done||x.src==='check')continue;const z=zoneFromAisle(x.aisle);if(z){const ex=pantry().find(p=>p.zone!=='ready'&&p.key===x.key&&(p.zone==='toiletries')===(z==='toiletries'));
+  if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(ex.zone))ex.since=today();put('pantry',ex,true)}else put('pantry',{id:uid(),name:x.name,key:x.key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today()},true);n++}
   delete S.shop[x.id];S.del[x.id]=now()}persist();return n}
 
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kp]');if(!b)return;const a=b.dataset.kp,id=b.dataset.id,s=view.sheet;
   switch(a){
   case'pst':{const x=S.pantry[id];if(x){x.st=ST_NEXT[x.st]||'have';if(x.st==='have'&&x.zone==='fridge')x.since=today();put('pantry',x,true);persist();kRefresh()}break}
-  case'plist':{const x=S.pantry[id];if(x){addShop(x.name,null);persist();kRefresh();toast(x.name+' added to the list')}break}
+  case'plist':{const x=S.pantry[id];if(x){addShop(x.name,x.zone==='toiletries'?'beauty':null);persist();kRefresh();toast(x.name+' added to the list')}break}
   case'pedit':openSheet({kind:'pedit',id});break;
+  case'spquick':pAdd('spices',b.dataset.t);persist();kRefresh();break;
   case'pdel':{if(S.pantry[id]){delete S.pantry[id];S.del[id]=now();persist()}closeSheet();break}
   case'rhave':{const x=S.pantry[id];if(x){x.have=Math.max(0,(x.have||0)+ +b.dataset.d);put('pantry',x,true);persist();kRefresh()}break}
   case'rpeople':cfg.readyPeople=Math.max(1,readyPeople()+ +b.dataset.d);ls.set('shelf.cfg',cfg);kRefresh();break;
