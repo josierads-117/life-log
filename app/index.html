@@ -243,6 +243,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
   .toast{bottom:calc(78px + var(--safe-b))}
 }
 
+.chips.rtype .chip{cursor:pointer;position:relative;display:inline-flex;align-items:center}.chips.rtype input{position:absolute;opacity:0;pointer-events:none}.chips.rtype .chip:has(input:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}.chips.rtype .chip:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -1154,24 +1155,34 @@ const fmtMins=m=>!m?'':m<60?m+' min':Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':'
 const recTime=r=>r.total||((r.prep||0)+(r.cook||0));
 const CUISINES=['British','Irish','French','Italian','Spanish','Portuguese','Greek','Turkish','Middle Eastern','Lebanese','Moroccan','North African','West African','Ethiopian','Indian','Sri Lankan','Pakistani','Nepalese','Chinese','Japanese','Korean','Thai','Vietnamese','Malaysian','Indonesian','Filipino','Mexican','Caribbean','American','Brazilian','Peruvian','Argentinian','German','Scandinavian','Eastern European','Polish','Persian','Jewish','Fusion'];
 const cap=s=>String(s||'').trim().replace(/\b\w/g,c=>c.toUpperCase());
-function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
-function kitchenList(q,tag,cu){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();
+/* what kind of recipe it is */
+const RTYPES=[['meal','Full meal'],['sauce','Sauce'],['side','Side'],['seasoning','Seasoning'],['dessert','Dessert']];
+const rtLabel=k=>(RTYPES.find(x=>x[0]===k)||[])[1]||'';
+function guessRType(title,tags){const t=norm([title,...(tags||[])].join(' '));
+  if(/\b(dessert|pudding|cake|cakes|bake|bakes|biscuit|cookie|brownie|tart|pie sweet|crumble|cheesecake|ice cream|sorbet|trifle|mousse|pavlova|sweet)(?:s|es)?\b/.test(t))return 'dessert';
+  if(/\b(seasoning|spice mix|spice blend|rub|dukkah|za.?atar|garam masala|curry powder|marinade)(?:s|es)?\b/.test(t))return 'seasoning';
+  if(/\b(sauce|gravy|dressing|dip|pesto|salsa|chutney|relish|condiment|mayo|aioli|vinaigrette)(?:s|es)?\b/.test(t))return 'sauce';
+  if(/\b(side|side dish|sides|accompaniment)(?:s|es)?\b/.test(t))return 'side';
+  if(/\b(main|main course|mains|dinner|lunch|supper|entree)(?:s|es)?\b/.test(t))return 'meal';return ''}
+function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
+function kitchenList(q,tag,cu,ty){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();if(ty)rs=rs.filter(r=>r.rtype===ty);
   if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(cu)rs=rs.filter(r=>r.cuisine===cu);if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
   const ks=view.ksort||'new';
   if(ks==='az')rs.sort((a,b)=>sortTitle(a.title||'').localeCompare(sortTitle(b.title||''),'en',{sensitivity:'base'}));
   else if(ks==='quick')rs.sort((a,b)=>(recTime(a)||1e9)-(recTime(b)||1e9)||sortTitle(a.title||'').localeCompare(sortTitle(b.title||'')));
   else rs.sort((a,b)=>(b.cookedAt||b.added||0)-(a.cookedAt||a.added||0));
   return rs.length?`<div class="grid">${rs.map(recipeCard).join('')}</div>`:`<div class="empty">${recipes().length?'No recipes match that.':'No recipes yet. Tap <b>+ Recipe</b> to add one from a link, a photo or by typing.'}</div>`}
-function vKitchen(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();const cus=[...new Set(recipes().map(r=>r.cuisine).filter(Boolean))].sort();
+function vKitchen(){const tags=[...new Set(recipes().flatMap(r=>r.tags||[]))].sort();const cus=[...new Set(recipes().map(r=>r.cuisine).filter(Boolean))].sort();const tys=RTYPES.filter(([k])=>recipes().some(r=>r.rtype===k));
   const rd=getRDraft();
   return `<div class="head"><h1>Kitchen</h1></div>
   ${rd?`<section class="panel"><div class="spb" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>Unsaved recipe:</b> ${esc(rd.form.title||rd.draft.title||'Untitled')} <span class="small muted">· ${esc(fmtD(new Date(rd.at).toISOString().slice(0,10)))}</span></span><span style="display:flex;gap:8px"><button class="btn sm pri" data-act="rdraftopen">Carry on</button><button class="btn sm" data-act="rdraftdel">Discard</button></span></div></section>`:''}
   <section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">Recipes <small>${recipes().length}</small></h3>
     <select id="ksort" class="sortsel" aria-label="Sort recipes"><option value="new" ${(view.ksort||'new')==='new'?'selected':''}>Newest first</option><option value="az" ${view.ksort==='az'?'selected':''}>A–Z</option><option value="quick" ${view.ksort==='quick'?'selected':''}>Quickest first</option></select></div>
   <input type="search" id="kq" placeholder="Search recipes or ingredients" value="${esc(view.kq||'')}" autocomplete="off" style="width:100%;margin-bottom:10px">
+  ${tys.length?`<div class="chiplbl small muted">Type</div><div class="chips" style="margin-bottom:10px"><button class="chip" aria-pressed="${!view.kty}" data-act="kty" data-t="">All</button>${tys.map(([k,l])=>`<button class="chip" aria-pressed="${view.kty===k}" data-act="kty" data-t="${k}">${l}</button>`).join('')}</div>`:''}
   ${cus.length?`<div class="chiplbl small muted">Cuisine</div><div class="chips" style="margin-bottom:10px"><button class="chip" aria-pressed="${!view.kcu}" data-act="kcu" data-t="">All</button>${cus.map(t=>`<button class="chip" aria-pressed="${view.kcu===t}" data-act="kcu" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
-  ${tags.length?`${cus.length?'<div class="chiplbl small muted">Tags</div>':''}<div class="chips" style="margin-bottom:12px"><button class="chip" aria-pressed="${!view.ktag}" data-act="ktag" data-t="">All</button>${tags.map(t=>`<button class="chip" aria-pressed="${view.ktag===t}" data-act="ktag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
-  <div id="klist">${kitchenList(view.kq,view.ktag,view.kcu)}</div></section>`}
+  ${tags.length?`${cus.length||tys.length?'<div class="chiplbl small muted">Tags</div>':''}<div class="chips" style="margin-bottom:12px"><button class="chip" aria-pressed="${!view.ktag}" data-act="ktag" data-t="">All</button>${tags.map(t=>`<button class="chip" aria-pressed="${view.ktag===t}" data-act="ktag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+  <div id="klist">${kitchenList(view.kq,view.ktag,view.kcu,view.kty)}</div></section>`}
 function raddSheet(){const s=view.sheet;const top=`<div class="sh-top"><span></span><span class="small muted">Add a recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>`;
   if(s.busy)return top+`<p>${esc(s.busy)}</p><div class="pbar"><i style="width:${Math.round((s.pct||0)*100)}%"></i></div>`;
   return top+`${s.err?`<p class="over small">${esc(s.err)}</p>`:''}
@@ -1181,7 +1192,7 @@ function raddSheet(){const s=view.sheet;const top=`<div class="sh-top"><span></s
   <section class="panel"><h3>Type or paste</h3><form id="rpaste" style="display:grid;gap:8px"><textarea name="t" rows="6" placeholder="Paste the whole recipe, or just start typing. Ingredients first, then the method."></textarea><button class="btn">Next</button></form></section></div>`}
 /* unsaved recipe edits: kept on the sheet and in localStorage, so a redraw, an app switch or iOS reloading the app can't lose them */
 const RDRAFT='lifelog.rdraft';
-function snapRecipeForm(){const s=view.sheet,f=$('#recipeform');if(!s||s.kind!=='redit'||!f)return;s.form=s.form||{};for(const el of f.elements)if(el.name&&el.type!=='file')s.form[el.name]=el.value}
+function snapRecipeForm(){const s=view.sheet,f=$('#recipeform');if(!s||s.kind!=='redit'||!f)return;s.form=s.form||{};for(const el of f.elements){if(!el.name||el.type==='file')continue;if(el.type==='radio'){if(el.checked)s.form[el.name]=el.value;else if(!(el.name in s.form))s.form[el.name]='';continue}s.form[el.name]=el.value}}
 function storeRDraft(){const s=view.sheet;if(!s||s.kind!=='redit')return;try{localStorage.setItem(RDRAFT,JSON.stringify({id:s.id||null,draft:s.draft||{},form:s.form||{},at:now()}))}catch{}}
 function getRDraft(){try{const x=JSON.parse(localStorage.getItem(RDRAFT)||'null');return x&&x.form&&Object.keys(x.form).length?x:null}catch{return null}}
 function clearRDraft(){try{localStorage.removeItem(RDRAFT)}catch{}}
@@ -1194,6 +1205,7 @@ function reditSheet(){const s=view.sheet,d=s.draft||{};const fv=(k,v)=>s.form&&s
   <label class="f">Cook (min)<input type="number" name="cook" min="0" inputmode="numeric" value="${esc(fv('cook',d.cook||''))}"></label>
   <label class="f" style="flex-basis:100%">Ingredients <span class="small muted">one per line; end a line with “:” for a heading like “For the sauce:”</span><textarea name="ings" placeholder="225g self-raising flour&#10;225g butter, softened&#10;4 eggs&#10;For the drizzle:&#10;2 lemons, juiced&#10;85g caster sugar" rows=""${Math.min(16,Math.max(6,(d.ings||[]).length+1))}">${esc(ingTxt)}</textarea></label>
   <label class="f" style="flex-basis:100%">Method <span class="small muted">one step per line; end a line with “:” for a section like “For the sauce:”</span><textarea name="steps" placeholder="Heat the oven to 180°C (160°C fan).&#10;Beat the butter and sugar until pale.&#10;For the drizzle:&#10;Mix the lemon juice and sugar." rows=""${Math.min(16,Math.max(6,(d.steps||[]).length*2))}">${esc(stepTxt)}</textarea></label>
+  <div class="f" style="flex-basis:100%"><span>Type</span><div class="chips rtype">${RTYPES.map(([k,l])=>`<label class="chip"><input type="radio" name="rtype" value="${k}" ${fv('rtype',d.rtype||'')===k?'checked':''}>${l}</label>`).join('')}</div></div>
   <label class="f" style="flex-basis:100%">Cuisine<input type="text" name="cuisine" list="cuisines" value="${esc(fv('cuisine',d.cuisine||''))}" placeholder="e.g. Italian" autocomplete="off"></label><datalist id="cuisines">${[...new Set([...recipes().map(r=>r.cuisine).filter(Boolean),...CUISINES])].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <label class="f" style="flex-basis:100%">Tags <span class="small muted">comma separated, e.g. pasta, quick, freezer</span><input type="text" name="tags" value="${esc(fv('tags',(d.tags||[]).join(', ')))}"></label>
   <div class="f rpic" style="flex-basis:100%"><span>Picture</span><div class="rpicrow"><img id="rpicprev" src="${esc(d.img||'')}" alt="" ${d.img?'':'hidden'} referrerpolicy="no-referrer"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn sm">${d.img?'Change photo':'Add your own photo'}<input type="file" accept="image/*" data-rimg hidden></label><button type="button" class="btn sm" data-act="rimgdel" ${d.img?'':'hidden'}>Remove</button></div></div>
@@ -1206,7 +1218,7 @@ function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';cons
   return `<div class="sh-top"><span></span><span class="small muted">Recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${r.img?`<img class="rhero" src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
   <h2 style="margin:8px 0 4px">${esc(r.title)}</h2>
-  <div class="small muted">${esc([r.cuisine||'',r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
+  <div class="small muted">${esc([rtLabel(r.rtype),r.cuisine||'',r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
   <div class="rbar">${r.serves?`<div class="stepper"><button class="btn sm" data-act="rserv" data-d="-1" aria-label="Fewer servings">−</button><span><b>${serves}</b> serving${serves==1?'':'s'}</span><button class="btn sm" data-act="rserv" data-d="1" aria-label="More servings">+</button></div>`:''}
     ${anyConv?`<button class="btn sm" data-act="runits">${metric?'Show as written':'Show in metric'}</button>`:''}<button class="btn sm pri" data-act="rcook">Start cooking</button></div>
   <section class="rsec"><h3>Ingredients${r.serves?` <small>for ${serves}</small>`:''}</h3><ul class="ings">${ingsOf(r).map((o,n)=>{if(!o)return '';if(o.h)return `<li class="ih">${esc(o.h)}</li>`;const sw=swapsFor(o),has=sw.built.length||sw.mine.length,open=s.swap===n;
@@ -1251,7 +1263,7 @@ async function readRecipePhoto(file){view.sheet={kind:'radd',busy:'Getting the t
 async function fetchRecipe(u){const b=igdbBase();if(!b){view.sheet={kind:'radd',err:'Add your worker address in Setup → Games first.'};renderSheet();return}
   view.sheet={kind:'radd',busy:'Getting the recipe…',pct:.5};renderSheet();
   try{const j=await getJSON(b+'/?recipe='+enc(u),{timeout:40000});if(j.error)throw new Error(j.error);
-    const d={title:j.title,img:j.img,src:j.url||u,serves:j.serves||0,prep:j.prep||0,cook:j.cook||(j.total&&!j.prep?j.total:0),total:j.total||0,cuisine:cap(j.cuisine||''),tags:(j.tags||[]).filter(t=>norm(t)!==norm(j.cuisine||'')).slice(0,5),ings:(j.ings||[]).map(parseIng).filter(Boolean),steps:j.steps||[]};
+    const d={rtype:guessRType(j.title,[...(j.tags||[]),j.category||'']),title:j.title,img:j.img,src:j.url||u,serves:j.serves||0,prep:j.prep||0,cook:j.cook||(j.total&&!j.prep?j.total:0),total:j.total||0,cuisine:cap(j.cuisine||''),tags:(j.tags||[]).filter(t=>norm(t)!==norm(j.cuisine||'')).slice(0,5),ings:(j.ings||[]).map(parseIng).filter(Boolean),steps:j.steps||[]};
     view.sheet={kind:'redit',draft:d};renderSheet();$('#sheet').scrollTop=0}
   catch(e){const m=e.name==='AbortError'||/abort/i.test(e.message)?'that site took too long to answer':e.message;view.sheet={kind:'radd',err:/404|recipe found/i.test(m)?m:'Couldn’t read that page: '+m+'. Try again, or copy the recipe text and use Type or paste.'};renderSheet()}}
 /* your own picture: shrunk to keep sync quick (about 100KB) */
@@ -1261,7 +1273,7 @@ function saveRecipe(fd){const s=view.sheet,old=s.id&&S.recipes[s.id];const id=ol
   const ings=String(fd.get('ings')||'').split('\n').map(parseIng).filter(Boolean);const steps=String(fd.get('steps')||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>/:$/.test(l)&&l.length<50?{h:l.replace(/:$/,'')}:{t:l.replace(/^(?:step\s*)?\d{1,2}[.):]\s+/i,'')});
   const imgIn=String(fd.get('img')||'').trim();const d=s.draft||{};
   const r={...(old||{}),id,title:String(fd.get('title')||'').trim()||'Untitled',serves:+fd.get('serves')||0,prep:+fd.get('prep')||0,cook:+fd.get('cook')||0,total:old&&old.total&&!(+fd.get('prep')||+fd.get('cook'))?old.total:(d.total||0),
-    ings,steps,cuisine:cap(fd.get('cuisine')),tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||d.img||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
+    ings,steps,rtype:String(fd.get('rtype')||''),cuisine:cap(fd.get('cuisine')),tags:String(fd.get('tags')||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),img:imgIn||d.img||'',src:String(fd.get('src')||'').trim(),notes:String(fd.get('notes')||''),added:old?old.added:now()};
   if(!imgIn&&old&&old.img&&!/^data:/.test(old.img)&&d.img===undefined)r.img=old.img;
   put('recipes',r);clearRDraft();view.sheet={kind:'recipe',id};renderSheet();$('#sheet').scrollTop=0;toast('Recipe saved')}
 
@@ -1815,6 +1827,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'ktag':view.ktag=b.dataset.t||null;renderAll();break;
   case'rimgdel':{const d=view.sheet&&view.sheet.draft;if(d){d.img='';setTimeout(()=>{snapRecipeForm();storeRDraft()});const p=$('#rpicprev');if(p){p.hidden=true;p.removeAttribute('src')}b.hidden=true;const inp=$('#recipeform input[name=img]');if(inp){inp.value='';inp.placeholder='…or paste a picture link'}}break}
   case'kcu':view.kcu=b.dataset.t||null;renderAll();break;
+  case'kty':view.kty=b.dataset.t||null;renderAll();break;
   case'cinema':openSheet({kind:'cinema',film:b.dataset.f||null});if(!cin)loadCinema();break;
   case'cinfilm':view.sheet={...view.sheet,film:b.dataset.f,day:null,pick:null};renderSheet();$('#sheet').scrollTop=0;break;
   case'cinback':view.sheet={...view.sheet,film:null,pick:null};renderSheet();break;
@@ -1843,6 +1856,8 @@ function inlineRename(b,l,coll='lists'){const inp=document.createElement('input'
    Sheets you type into (recipe editor, add recipe) only close with ×. */
 let downOnScrim=false;
 document.addEventListener('pointerdown',e=>{downOnScrim=e.target.id==='scrim'},true);
+document.addEventListener('pointerdown',e=>{const l=e.target.closest&&e.target.closest('.chips.rtype label');if(l){const i=l.querySelector('input');l.dataset.was=i&&i.checked?'1':''}},true);
+document.addEventListener('click',e=>{const l=e.target.closest&&e.target.closest('.chips.rtype label');if(!l||e.target.tagName!=='INPUT')return;const i=e.target;if(l.dataset.was==='1'){i.checked=false;l.dataset.was='';i.dispatchEvent(new Event('input',{bubbles:true}))}},true);
 $('#scrim').addEventListener('click',e=>{const k=view.sheet&&view.sheet.kind;if(e.target.id==='scrim'&&downOnScrim&&k!=='redit'&&k!=='radd')closeSheet();downOnScrim=false});
 document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.act==='vopen')view.vopen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#cook')){closeCook();return}if(e.key==='Escape'&&view.sheet)closeSheet()});
@@ -1852,7 +1867,7 @@ $('#fab').addEventListener('click',()=>{const r=location.hash.slice(1)||'home';
   const lid=r.startsWith('list-')?r.slice(5):TYPES[r]?view.tl[r]:null;const L=lid&&S.lists[lid];
   openSheet({kind:'add',type:TYPES[r]?r:(L&&L.type)||(view.lastType||'tv'),list:L?lid:null,lockType:!!(L&&L.type),status:'want'})});
 document.addEventListener('input',e=>{if(e.target.form&&e.target.form.id==='recipeform'&&e.target.name){snapRecipeForm();storeRDraft()}if(e.target.id==='q'){view.q=e.target.value;renderAll()}
-  if(e.target.id==='kq'){view.kq=e.target.value;const l=$('#klist');if(l)l.innerHTML=kitchenList(view.kq,view.ktag,view.kcu)}
+  if(e.target.id==='kq'){view.kq=e.target.value;const l=$('#klist');if(l)l.innerHTML=kitchenList(view.kq,view.ktag,view.kcu,view.kty)}
   if(e.target.id==='cinq'&&view.sheet&&view.sheet.kind==='cinema'){view.sheet.q=e.target.value;const l=$('#cinlist');if(l)l.innerHTML=cinList(e.target.value)}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.matches&&t.matches('[data-rphoto]')&&t.files&&t.files[0]){readRecipePhoto(t.files[0]);return}
