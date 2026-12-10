@@ -1113,7 +1113,8 @@ function parseIng(line){let raw=String(line||'').replace(/\s+/g,' ').trim().repl
   let s=raw.replace(/(\d)([½¼¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚])/g,'$1 $2');const o={raw,q:null,q2:null,u:'',item:'',note:''};
   /* "butter, 4oz" → "4oz butter" */
   {const t=new RegExp('^([^\\d½¼¾⅓⅔⅛].*?),?\\s+('+Q_RE+')\\s*(oz|ounces?|lbs?|pounds?|g|kg|ml|l|cups?|tbsp|tsp)\\.?$','i').exec(s);if(t)s=t[2]+' '+t[3]+' '+t[1].replace(/,\s*$/,'')}
-  let m=new RegExp('^('+Q_RE+')(?:\\s*(?:-|–|to)\\s*('+Q_RE+'))?').exec(s);
+  s=s.replace(new RegExp('^('+Q_RE+')\\s*(g|kg|ml|l|oz|lb|lbs|tbsp|tsp|cups?)\\s*(-|–|—|to|or)\\s*('+Q_RE+')\\s*\\2\\b','i'),'$1-$4 $2');
+  let m=new RegExp('^('+Q_RE+')(?:\\s*(?:-|–|—|to|or)\\s*('+Q_RE+'))?(?![\\d/])').exec(s);
   if(m){o.q=numOf(m[1]);if(m[2])o.q2=numOf(m[2]);s=s.slice(m[0].replace(/\s+$/,'').length)}
   /* "2 x 400g tins" → 2 tins of "400g …" stays readable */
   const x=/^\s*[x×]\s*/i.exec(s);if(x&&o.q!=null){s=s.slice(x[0].length);o.x=1}
@@ -1149,7 +1150,8 @@ function fmtQ(n,u){if(n==null)return '';if(['g','ml'].includes(u)){if(n>=1000&&u
   if(['kg','l'].includes(u))return String(Math.round(n*100)/100);if(['cm','mg'].includes(u))return String(Math.round(n));return niceFrac(n)}
 function unitShow(u,n,q){if(!u)return '';if(u==='g'&&n>=1000)return 'kg';const s=UNIT_SHOW[u];return Array.isArray(s)?s[(q!=null&&q>1)?1:0]:s}
 function ingText(o,k,metric,us){if(!o)return '';if(o.h)return o.h;let x={...o};if(k&&k!==1&&x.q!=null)x={...x,q:x.q*k,q2:x.q2!=null?x.q2*k:null};if(metric)x=toMetric(x,us);if(x.q!=null&&x.u==='l'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'ml'};if(x.q!=null&&x.u==='kg'&&x.q<1)x={...x,q:x.q*1000,q2:x.q2!=null?x.q2*1000:null,u:'g'};
-  if(x.q==null)return metric?inlineMetric(o.raw||x.item,us):(o.raw||x.item);const u=x.u,q=fmtQ(x.q,u)+(x.q2!=null?'–'+fmtQ(x.q2,u):'');const us_=unitShow(u,x.q,x.q2!=null?x.q2:x.q);
+  if(x.q==null)return metric?inlineMetric(o.raw||x.item,us):(o.raw||x.item);const u=x.u;let q=fmtQ(x.q,u).trim()+(x.q2!=null?'–'+fmtQ(x.q2,u).trim():''),us_=unitShow(u,x.q,x.q2!=null?x.q2:x.q);
+  if(u==='g'&&Math.max(x.q,x.q2||0)>=1000){const kg=n=>String(Math.round(n/50)*50/1000);q=kg(x.q)+(x.q2!=null?'–'+kg(x.q2):'');us_='kg'}
   const itm=metric?inlineMetric(x.item,us):x.item,nt=metric&&x.note?inlineMetric(x.note,us):x.note;
   return `${q}${x.x&&!u?' ×':''}${us_?(GLUED.has(u)||u==='g'?'':' ')+us_:''} ${itm}${nt?', '+nt:''}`.replace(/ \s?kg/,'kg').replace(/\s+/g,' ').trim()}
 /* imperial amounts written inside text: "2 x 14oz cans", "a 14-ounce can", "add 4oz sugar", "8 fl oz milk" */
@@ -1420,23 +1422,30 @@ function toPlanSheet(){const s=view.sheet,r=S.recipes[s.rid];const t=today();con
 
 /* ---------- shopping list ---------- */
 function fmtAmt(n,u){if(u==='g'&&n>=1000)return (Math.round(n/50)*50/1000)+'kg';if(u==='ml'&&n>=1000)return (Math.round(n/50)*50/1000)+'l';const v=u==='g'||u==='ml'?fmtQ(n,u).trim():fmtQ(n,u);return v+(u?(u==='g'||u==='ml'?'':' ')+u:'')}
+/* amount or range for the shopping list: "200–250g", "2–3 tins", "1–1.5kg" */
+function fmtRange(lo,hi,u){if(hi==null||Math.abs(hi-lo)<1e-9)hi=lo;
+  if(u.startsWith('~')){const a=Math.ceil(lo-0.01),b=Math.ceil(hi-0.01);const w=u.slice(1)+(b>1?'s':'');return (a===b?a:a+'–'+b)+' '+w}
+  if(u===''){const a=Math.ceil(lo-0.01),b=Math.ceil(hi-0.01);return a===b?String(a):a+'–'+b}
+  if(hi===lo)return fmtAmt(lo,u);
+  if((u==='g'||u==='ml')&&hi>=1000){const k=n=>String(Math.round(n/50)*50/1000);return k(lo)+'–'+k(hi)+(u==='g'?'kg':'l')}
+  const n=v=>fmtQ(v,u).trim();return n(lo)+'–'+n(hi)+(u?(u==='g'||u==='ml'?'':' ')+u:'')}
 function buildList(){const m=curWeek(),t=today(),from=m<t?t:m,to=addD(m,6);const need={},checks={};
   const staples=Object.values(S.staples||{});const isStaple=k=>staples.find(x=>x.key===k||(' '+k+' ').includes(' '+x.key+' '));
   for(const x of Object.values(S.meals||{})){if(x.d<from||x.d>to||!x.rid)continue;const r=S.recipes[x.rid];if(!r)continue;const us=isUS(r);const k=x.serves&&r.serves?x.serves/r.serves:1;
-    for(const o0 of r.ings||[]){if(!o0||o0.h)continue;const p=o0.raw?parseIng(o0.raw)||o0:o0;if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||o0.raw);if(!name)continue;let cont='';{const cm=/^(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/e?s$/,'');name=prettyName(cm[2])}}const key=shopKey(name);if(!key||SKIP_ING.test(key))continue;
+    for(const o0 of r.ings||[]){if(!o0||o0.h)continue;const p=o0.raw?parseIng(o0.raw)||o0:o0;if(!p||p.h)continue;const o=toMetric(p,us);let name=prettyName(o.item||p.item||o0.raw);if(!name)continue;let cont='';{const cm=/^(?:\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+)?(cans?|tins?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|bunch(?:es)?|heads?|bulbs?)\s+(?:of\s+)?(.+)$/i.exec(name);if(cm){cont=cm[1].toLowerCase().replace(/^can/,'tin').replace(/(?<=bunch)es$|s$/,'');name=prettyName(cm[2])}}const key=shopKey(name);if(!key||SKIP_ING.test(key))continue;
       const st=isStaple(key);if(st){(checks[st.key]=checks[st.key]||{name:st.name,for:new Set()}).for.add(r.title);continue}
       const e=need[key]=need[key]||{name,amts:{},for:new Set(),noq:false};e.for.add(r.title);
-      if(o.q==null){e.noq=true;continue}let q=o.q*k,u=cont?'~'+cont:(o.u||'');if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(o.x&&!u){u=''}e.amts[u]=(e.amts[u]||0)+q}}
+      if(o.q==null){e.noq=true;continue}let q=o.q*k,u=cont?'~'+cont:(o.u||'');if(u==='kg'){q*=1000;u='g'}if(u==='l'){q*=1000;u='ml'}if(o.x&&!u){u=''}const q2=o.q2!=null?o.q2*k*(u==='g'&&o.u==='kg'||u==='ml'&&o.u==='l'?1000:1):q;const a=e.amts[u]=e.amts[u]||[0,0];a[0]+=q;a[1]+=q2}}
   return {need,checks,wk:m}}
 function makeList(){const {need,checks,wk}=buildList();const old=Object.values(S.shop||{}).filter(x=>x.wk===wk&&(x.src==='plan'||x.src==='check'));
   const doneKeys=new Set(old.filter(x=>x.done).map(x=>x.key));for(const x of old)if(!x.done){delete S.shop[x.id];S.del[x.id]=now()}
   let n=0,c=0;S.shop=S.shop||{};
-  for(const [key,e] of Object.entries(need)){if(doneKeys.has(key))continue;const q=Object.entries(e.amts).map(([u,v])=>u.startsWith('~')?(v=Math.ceil(v-0.01),v+' '+u.slice(1)+(v>1?'s':'')):u===''?String(Math.ceil(v-0.01)):fmtAmt(v,u)).join(' + ');
+  for(const [key,e] of Object.entries(need)){if(doneKeys.has(key))continue;const q=Object.entries(e.amts).map(([u,[lo,hi]])=>fmtRange(lo,hi,u)).join(' + ');
     put('shop',{id:uid(),name:e.name,key,q,aisle:guessAisle(e.name),done:false,src:'plan',wk,for:[...e.for]},true);n++}
   for(const [key,e] of Object.entries(checks)){put('shop',{id:uid(),name:e.name,key,q:'',aisle:'check',done:false,src:'check',wk,for:[...e.for]},true);c++}
   persist();view.ktab='shop';renderAll();toast(`${n} item${n===1?'':'s'} added${c?` · ${c} staple${c===1?'':'s'} to check`:''}`)}
 function addShop(text,aisle){const raw=String(text||'').trim();if(!raw)return;const p=parseIng(raw);let name=raw,q='';
-  if(p&&!p.h&&p.q!=null&&p.item){const o=toMetric(p,false);name=prettyName(o.item);q=fmtAmt(o.q,o.u||'')}else name=prettyName(raw)||raw;
+  if(p&&!p.h&&p.q!=null&&p.item){const o=toMetric(p,false);name=prettyName(o.item);let u=o.u||'',lo=o.q,hi=o.q2;if(u==='kg'){lo*=1000;hi=hi!=null?hi*1000:hi;u='g'}if(u==='l'){lo*=1000;hi=hi!=null?hi*1000:hi;u='ml'}q=fmtRange(lo,hi,u)}else name=prettyName(raw)||raw;
   const key=shopKey(name);const ex=Object.values(S.shop||{}).find(x=>!x.done&&x.key===key&&x.src!=='check');
   if(ex&&!q){toast(name+' is already on the list');return}
   put('shop',{id:uid(),name,key,q,aisle:aisle||guessAisle(name),done:false,src:'own',for:[]},true)}
