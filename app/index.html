@@ -1220,14 +1220,15 @@ const recTime=r=>r.total||((r.prep||0)+(r.cook||0));
 const CUISINES=['British','Irish','French','Italian','Spanish','Portuguese','Greek','Turkish','Middle Eastern','Lebanese','Moroccan','North African','West African','Ethiopian','Indian','Sri Lankan','Pakistani','Nepalese','Chinese','Japanese','Korean','Thai','Vietnamese','Malaysian','Indonesian','Filipino','Mexican','Caribbean','American','Brazilian','Peruvian','Argentinian','German','Scandinavian','Eastern European','Polish','Persian','Jewish','Fusion'];
 const cap=s=>String(s||'').trim().replace(/\b\w/g,c=>c.toUpperCase());
 /* what kind of recipe it is */
-const RTYPES=[['meal','Full meal'],['sauce','Sauce'],['side','Side'],['seasoning','Seasoning'],['dessert','Dessert']];
+const RTYPES=[['meal','Full meal'],['main','Main'],['sauce','Sauce'],['side','Side'],['seasoning','Seasoning'],['dessert','Dessert']];
 const rtLabel=k=>(RTYPES.find(x=>x[0]===k)||[])[1]||'';
 function guessRType(title,tags){const t=norm([title,...(tags||[])].join(' '));
   if(/\b(dessert|pudding|cake|cakes|bake|bakes|biscuit|cookie|brownie|tart|pie sweet|crumble|cheesecake|ice cream|sorbet|trifle|mousse|pavlova|sweet)(?:s|es)?\b/.test(t))return 'dessert';
   if(/\b(seasoning|spice mix|spice blend|rub|dukkah|za.?atar|garam masala|curry powder|marinade)(?:s|es)?\b/.test(t))return 'seasoning';
   if(/\b(sauce|gravy|dressing|dip|pesto|salsa|chutney|relish|condiment|mayo|aioli|vinaigrette)(?:s|es)?\b/.test(t))return 'sauce';
   if(/\b(side|side dish|sides|accompaniment)(?:s|es)?\b/.test(t))return 'side';
-  if(/\b(main|main course|mains|dinner|lunch|supper|entree)(?:s|es)?\b/.test(t))return 'meal';return ''}
+  if(/\b(main|main course|mains|entree)(?:s|es)?\b/.test(t))return 'main';
+  if(/\b(dinner|lunch|supper|one pot|traybake|one pan)(?:s|es)?\b/.test(t))return 'meal';return ''}
 function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
 function kitchenList(q,tag,cu,ty){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();if(ty)rs=rs.filter(r=>r.rtype===ty);
   if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(cu)rs=rs.filter(r=>r.cuisine===cu);if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
@@ -1410,7 +1411,7 @@ function mpickSheet(){const s=view.sheet;const ms=mealsOn(s.d,s.slot);const q=no
   <button class="btn pri" data-act="close">Done</button>`}
 function mpickList(){const s=view.sheet;const w=norm(s.q||'').split(' ').filter(Boolean);let rs=recipes();if(s.ty)rs=rs.filter(r=>r.rtype===s.ty);
   if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' ')].join(' '));return w.every(x=>n.includes(x))});
-  const order=s.slot==='dinner'?['meal','side','sauce','dessert','seasoning','']:['meal','side','sauce','dessert','seasoning',''];
+  const order=['meal','main','side','sauce','dessert','seasoning',''];
   rs.sort((a,b)=>order.indexOf(a.rtype||'')-order.indexOf(b.rtype||'')||(a.title||'').localeCompare(b.title||''));
   if(!recipes().length)return '<div class="empty">No recipes yet. Add some in Recipes, or write a meal below.</div>';
   if(!rs.length)return '<div class="empty">No recipes match.</div>';
