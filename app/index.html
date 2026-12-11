@@ -1015,7 +1015,8 @@ function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,c
   if(a.length&&a.every(i=>i.type===a[0].type)){const ty=a[0].type;if(smartCustom(ty,st))return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));const c=smartCmp(ty,st);if(c)return a.sort((x,y)=>c(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title)))}
   return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
 function renderNav(r){$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
-  const cur=$('#nav [aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'nearest'})}
+  /* keep the current tab visible by sliding the tab bar sideways only; never scroll the page */
+  const cur=$('#nav [aria-current]'),nav=cur&&cur.parentElement;if(cur&&nav){const sc=nav.scrollWidth>nav.clientWidth?nav:nav.parentElement;if(sc){const l=cur.offsetLeft-sc.offsetLeft,r=l+cur.offsetWidth;if(l<sc.scrollLeft)sc.scrollLeft=l-12;else if(r>sc.scrollLeft+sc.clientWidth)sc.scrollLeft=r-sc.clientWidth+12}}}
 
 /* Coming up: only the next two weeks, and only things with a real date */
 const deliveryDay=d=>{if(!isDay(d))return d;const x=new Date(d+'T12:00:00');do{x.setDate(x.getDate()+1)}while(x.getDay()!==2);return x.toISOString().slice(0,10)};
