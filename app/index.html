@@ -26,7 +26,7 @@
 --bg:light-dark(#f6f5f2,#111216);--card:light-dark(#fff,#1b1c21);--ink:light-dark(#17181c,#ecebe6);
 --mute:light-dark(#686a71,#9c9da5);--line:light-dark(#e3e1db,#2b2d34);--acc:light-dark(#2b44e6,#93a3ff);
 --accbg:light-dark(#e8ebfd,#22284a);--warn:light-dark(#b8322f,#ff8a80);--ok:light-dark(#1f7a4f,#7fd6a6);
---tv:#e0533d;--film:#2b44e6;--book:#0f7f8c;--comic:#d6427f;--game:#7a4fd1;--theatre:#a8322f;--exhibition:#c98a12;--recipe:#3f8f5a;
+--tv:#e0533d;--film:#2b44e6;--book:#0f7f8c;--comic:#d6427f;--game:#7a4fd1;--theatre:#a8322f;--exhibition:#c98a12;--album:#4f6d8f;--recipe:#3f8f5a;
 --r:12px;--safe-b:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -146,6 +146,12 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .res{display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;border:0;background:none;width:100%;text-align:left;min-height:64px}
 .res:hover{background:var(--card)}
 .res .poster{width:46px;flex:none;border-radius:5px}
+.res .have{color:var(--acc);margin-top:2px}
+.li.tl{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;align-items:center;gap:var(--s2)}.li.tl:first-child{border-top:0}
+.tld{flex:none;width:48px;text-align:right}.li.tl .th{width:34px;flex:none}.li.tl .th .poster{border-radius:4px}.li.tl .th .ph{font-size:9px;padding:3px}
+.tlsoon{flex:none;color:var(--acc)}.tlhint{margin:0 0 var(--s2)}.tly{margin-bottom:var(--s4)}
+.panel.dup{display:grid;gap:var(--s2);margin-top:var(--s3)}.panel.dup>*{margin:0!important}.panel.dup .btn{justify-self:start}
+.poster.alb img{object-fit:contain;background:#16181d}
 .res .poster .ph{font-size:12px;padding:4px}
 .toast{position:fixed;left:50%;bottom:calc(86px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:60;display:flex;gap:12px;align-items:center;font-size:15px;max-width:92vw}
 .toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:32px}
@@ -355,13 +361,15 @@ const TYPES={
   comic:{name:'Comics',one:'comic run',sts:[['want','To read'],['doing','Catching up'],['pull','Weekly pull'],['hold','On hold'],['done','Read'],['dropped','Dropped']]},
   game:{name:'Games',one:'game',sts:[['want','To play'],['doing','Playing'],['next','Next up'],['hold','On hold'],['done','Played'],['dropped','Dropped']]},
   theatre:{name:'Theatre',one:'show',sts:[['want','Considering'],['book','To book'],['doing','Booked'],['done','Seen'],['dropped','Missed']]},
-  exhibition:{name:'Exhibitions',one:'exhibition',sts:[['want','Want to see'],['doing','Booked'],['done','Seen'],['dropped','Missed']]}
+  exhibition:{name:'Exhibitions',one:'exhibition',sts:[['want','Want to see'],['doing','Booked'],['done','Seen'],['dropped','Missed']]},
+  album:{name:'Albums',one:'album',hidden:true,sts:[['want','To listen'],['doing','Listening'],['done','Listened'],['dropped','Dropped']]}
 };
+const isTab=k=>!!TYPES[k]&&!TYPES[k].hidden;
 const SEC_ORDER=['doing','pull','next','book','want','hold','done','dropped'];
 const stKeys=t=>TYPES[t].sts.map(x=>x[0]);
 const stLabel=(t,k)=>(TYPES[t].sts.find(x=>x[0]===k)||[k,k==='hold'?'On hold':k==='book'?'To book':k==='pull'?'Weekly pull':k])[1];
 const COLLS=['items','lists','friends','tasks','dis','groups','tcats','venues','recipes','swaps','meals','shop','staples','aislemap','pantry','ingmap'];
-const NAV=[['home','Home'],...Object.entries(TYPES).map(([k,v])=>[k,v.name]),['friends','Friends'],['admin','Admin'],['kitchen','Kitchen'],['lists','Lists']];
+const NAV=[['home','Home'],...Object.entries(TYPES).filter(([k])=>isTab(k)).map(([k,v])=>[k,v.name]),['friends','Friends'],['admin','Admin'],['kitchen','Kitchen'],['lists','Lists']];
 
 
 /* ---------- helpers ---------- */
@@ -717,6 +725,9 @@ async function rawgSearch(q){if(!cfg.rawg)throw new Error('No RAWG key');
 async function search(type,q){
   if(type==='tv'){const j=await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q));
     return j.slice(0,12).map(({show:s})=>({first:s.premiered||'',title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
+  if(type==='album'){const j=await getJSON('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=20&query='+enc(q+' AND (primarytype:album OR primarytype:ep)'));
+    return ((j||{})['release-groups']||[]).map(g=>{const ar=((g['artist-credit']||[]).map(a=>(a.name||'')+(a.joinphrase||'')).join(''))||'';const d=g['first-release-date']||'';
+      return {first:d,title:g.title,artist:ar,sub:[ar,d.slice(0,4),g['primary-type']==='EP'?'EP':''].filter(Boolean).join(' · '),img:`https://coverartarchive.org/release-group/${g.id}/front-250`,ext:{mbid:g.id}}})}
   if(type==='comic'&&cfg.cv)return cvSearch(q);
   if(type==='book'||type==='comic'){let [ol,gb]=await Promise.all([getJSON(`https://openlibrary.org/search.json?q=${enc(q)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,id_goodreads`).catch(()=>null),googleBooks(q).catch(()=>null)]);if(!ol&&!gb)throw new Error(navigator.onLine?'Book search failed':'offline');
     const r=((ol||{}).docs||[]).map(d=>({first:d.first_publish_year?String(d.first_publish_year):'',title:d.title,author:d.author_name&&d.author_name[0],sub:[d.author_name&&d.author_name[0],d.first_publish_year].filter(Boolean).join(' · '),img:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`:'',pages:d.number_of_pages_median||0,ext:{ol:d.key,gr:d.id_goodreads&&d.id_goodreads[0],isbn:d.isbn&&d.isbn[0]}}));
@@ -904,6 +915,12 @@ function addWatch(it,d,re){it.watches=(it.watches||(isDay(it.doneDate)&&it.doneD
 function setStatus(it,s){if(it.status!==s&&s==='hold')it.holdAt=now();if(it.status!==s)it.ord=topOrd(items().filter(i=>i.type===it.type&&i.status===s));it.status=s;if(s==='done'){it.doneDate=it.doneDate||(isDay(it.visit)&&it.visit<=today()?it.visit:today());if(it.pages)it.page=it.pages}else if(s!=='dropped')delete it.doneDate;put('items',it)}
 function markNext(it){const i=epInfo(it);if(!i.next)return;it.seen={...(it.seen||{}),[i.next[0]]:1};if(it.status==='want')it.status='doing';
   const after=epInfo(it);if(!after.next&&after.aired===after.total)it.status='done',it.doneDate=today();put('items',it);toast('Watched '+epCode(i.next))}
+/* the same thing already on a shelf: same source id, or same title (and year, when both have one) */
+function findDup(type,r){const ex=r.ext||{},nt=norm(r.title||''),yr=String(r.year||r.first||'').slice(0,4);
+  return items().find(i=>i.type===type&&(Object.entries(ex).some(([k,v])=>v&&k!=='imdb'&&i.ext&&i.ext[k]!=null&&String(i.ext[k])===String(v))||(nt&&norm(i.title)===nt&&(!yr||!/^\d{4}$/.test(yr)||!yearOf(i)||String(yearOf(i))===yr))))}
+function addOrReuse(type,r,status,listId){const d=findDup(type,r);if(!d)return {it:newItem(type,r,status,listId),fresh:true};
+  if(listId&&!(d.lists||[]).includes(listId)){d.lists=[...(d.lists||[]),listId];d.lo={...(d.lo||{}),[listId]:topOrd(items().filter(i=>(i.lists||[]).includes(listId)),'list:'+listId)};put('items',d)}
+  return {it:d,fresh:false}}
 function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'Untitled',sub:r.sub||'',img:r.img||'',status:status||'want',lists:listId?[listId]:[],ext:r.ext||{},added:now()};
   for(const k of ['pages','page','year','doneDate','rating','first','series'])if(r[k])it[k]=r[k];if(r.ext&&r.ext.hc&&r.img)it.imgSrc='hc';if(type==='game'&&r.rel)it.rel=r.rel;if(it.status==='done'&&!it.doneDate)it.doneDate=today();
   if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
@@ -914,7 +931,7 @@ function newItem(type,r,status,listId){const it={id:uid(),type,title:r.title||'U
 
 /* ---------- rendering ---------- */
 function poster(it,tag){const t=`var(--${it.type})`;const p=progress(it);
-  return `<span class="poster" style="--t:${t}">${it.img&&safeUrl(it.img)?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="ph">${it.img?'':esc(it.title)}</span>${tag?`<span class="tag">${esc(TYPES[it.type].one)}</span>`:''}${p!=null&&it.status==='doing'?`<span class="bar"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</span>`}
+  return `<span class="poster${it.type==='album'?' alb':''}" style="--t:${t}">${it.img&&safeUrl(it.img)?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span class="ph">${it.img?'':esc(it.title)}</span>${tag?`<span class="tag">${esc(TYPES[it.type].one)}</span>`:''}${p!=null&&it.status==='doing'?`<span class="bar"><i style="width:${Math.round(p*100)}%"></i></span>`:''}</span>`}
 function quick(it){
   if((it.status!=='doing'&&relOf(it)&&isFuture(relOf(it)))||waitingSeason(it))return '';
   if(it.type==='comic'&&it.status!=='done'&&it.iss&&it.iss.length){const i=issInfo(it);if(i.next)return `<button class="qa" data-act="nexti" data-id="${esc(it.id)}">✓ #${esc(i.next[1])}</button>`}
@@ -1094,9 +1111,9 @@ function venuesPanel(kind,vs){return `<details class="panel" style="margin-top:2
   <form class="form vadd" data-kind="${kind}"><input type="text" name="n" placeholder="Add a ${kind==='theatre'?'theatre':'museum or gallery'}" aria-label="Venue name" required><button class="btn">Add</button></form></details>`}
 
 function vLists(){const all_=Object.values(S.lists).sort(byOrd);
-  const groups=[['','Across everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>[n,all_.filter(l=>(l.type||'')===k)]).filter(g=>g[1].length);
+  const groups=[['','Across everything'],...Object.entries(TYPES).filter(([k])=>isTab(k)).map(([k,v])=>[k,v.name])].map(([k,n])=>[n,all_.filter(l=>(l.type||'')===k)]).filter(g=>g[1].length);
   return `<div class="head"><h1>Lists</h1></div>
-  <form class="form" id="newlist" style="margin-bottom:20px"><input type="text" name="n" placeholder="New list, e.g. Christmas watching" aria-label="New list name" required style="flex:3 1 220px"><select name="t" aria-label="List for">${[['','Everything'],...Object.entries(TYPES).map(([k,v])=>[k,v.name])].map(([k,n])=>`<option value="${k}">For ${esc(n.toLowerCase())}</option>`).join('')}</select><button class="btn pri">Create list</button></form>
+  <form class="form" id="newlist" style="margin-bottom:20px"><input type="text" name="n" placeholder="New list, e.g. Christmas watching" aria-label="New list name" required style="flex:3 1 220px"><select name="t" aria-label="List for">${[['','Everything'],...Object.entries(TYPES).filter(([k])=>isTab(k)).map(([k,v])=>[k,v.name])].map(([k,n])=>`<option value="${k}">For ${esc(n.toLowerCase())}</option>`).join('')}</select><button class="btn pri">Create list</button></form>
   ${all_.length?groups.map(([gn,ls_])=>`<section><h3>${esc(gn)} <small>${ls_.length}</small></h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${ls_.map(l=>{const its=items().filter(i=>(i.lists||[]).includes(l.id));const left=its.filter(i=>i.status!=='done').length;
     return `<a href="#list-${esc(l.id)}" class="panel" style="text-decoration:none;color:inherit;display:flex;gap:12px;align-items:center"><span style="display:flex;width:84px;flex:none">${its.slice(0,3).map((i,n)=>`<span style="width:44px;margin-left:${n?-18:0}px;flex:none">${poster(i)}</span>`).join('')||'<span class="poster" style="width:44px"></span>'}</span><span><b style="font-size:17px">${esc(l.name)}</b><div class="muted small">${its.length} items · ${left} to go</div></span></a>`}).join('')}</div></section>`).join('')
   :`<div class="empty">Make a list for one tab ("Booker shortlist" under Books) or across everything ("Recommended by Sam"). You can also create tab lists from inside each tab.</div>`}`}
@@ -1105,8 +1122,25 @@ function vList(id){const l=S.lists[id];if(!l)return `<div class="empty">That lis
   const grid=a=>ro?reorderList(a,ctx,'items'):`<div class="grid">${a.map(i=>card(i,true)).join('')}</div>`;
   return `<div class="head"><h1>${esc(l.name)}</h1><span class="tools">${sortSel('list-'+id,l.type||'list')}${sm==='custom'?reorderBtn('list:'+id):''}</span><button class="btn sm" data-act="renlist" data-id="${esc(id)}">Rename</button><button class="btn sm danger" data-act="dellist" data-id="${esc(id)}">Delete list</button></div>
   <p class="muted">${l.type?esc(TYPES[l.type].name)+' list · ':''}${its.length} items, ${todo.length} still to go. Items stay on their own shelves too.${l.type?` <a href="#${esc(l.type)}" data-act="tlgo" data-t="${esc(l.type)}" data-l="${esc(id)}">Show in ${esc(TYPES[l.type].name)}</a>`:''}</p>
-  <section><h3>To go <small>${todo.length}</small></h3>${todo.length?grid(todo):'<div class="empty">Tap <b>+ Add</b> to put something on this list.</div>'}</section>
-  ${done.length?`<section><h3>Done <small>${done.length}</small></h3>${grid(done)}</section>`:''}`}
+  ${its.length?`<div class="chips lmode" role="tablist"><button class="chip" role="tab" aria-pressed="${(view.lmode||{})[id]!=='time'}" data-act="lmode" data-id="${esc(id)}" data-m="shelf">To go and done</button><button class="chip" role="tab" aria-pressed="${(view.lmode||{})[id]==='time'}" data-act="lmode" data-id="${esc(id)}" data-m="time">Release timeline</button>${its.some(i=>i.type==='tv')?`<button class="chip" role="tab" aria-pressed="${(view.lmode||{})[id]==='eps'}" data-act="lmode" data-id="${esc(id)}" data-m="eps">By episode</button>`:''}</div>`:''}
+  ${['time','eps'].includes((view.lmode||{})[id])?listTimeline(its,id,(view.lmode||{})[id]==='eps'):`<section><h3>To go <small>${todo.length}</small></h3>${todo.length?grid(todo):'<div class="empty">Tap <b>+ Add</b> to put something on this list.</div>'}</section>
+  ${done.length?`<section><h3>Done <small>${done.length}</small></h3>${grid(done)}</section>`:''}`}`}
+/* everything on a list in release order, by year; TV by season, or every episode slotted in between */
+function listTimeline(its,id,eps){const o=(view.tlo||{})[id]||{},newest=o.dir==='new',t=today();const ents=[],need=[];
+  for(const it of its){if(it.type==='tv'&&it.eps&&it.eps.length){
+      if(eps){for(const e of it.eps)if(e[4])ents.push({k:e[4],it,s:`${epCode(e)}${e[3]?' · '+e[3]:''}`,ep:1})}
+      else{const by={};for(const e of it.eps)if(e[4])(by[e[1]]=by[e[1]]||[]).push(e);for(const [n,es] of Object.entries(by)){const ds=es.map(e=>e[4]).sort();ents.push({k:ds[0],it,s:`${sLabel(it,+n)} · ${es.length} episode${es.length===1?'':'s'}${ds[ds.length-1]!==ds[0]?' · to '+fmtDate(ds[ds.length-1]):''}`})}}}
+    else{if(it.type==='tv'&&it.ext&&it.ext.tvmaze&&!it.eps)need.push(it);ents.push({k:origKey(it),it,s:[TYPES[it.type].one,it.sub].filter(Boolean).join(' · ')})}}
+  if(need.length&&!view.tlLoading){view.tlLoading=1;Promise.all(need.map(x=>loadEps(x).then(()=>put('items',x,true)).catch(()=>{}))).then(()=>{view.tlLoading=0;persist();renderAll()})}
+  const dated=ents.filter(e=>e.k).sort((a,b)=>a.k.localeCompare(b.k)||a.it.title.localeCompare(b.it.title)),none=ents.filter(e=>!e.k);if(newest)dated.reverse();
+  const years=[];for(const e of dated){const y=e.k.slice(0,4);let g=years[years.length-1];if(!g||g[0]!==y)years.push(g=[y,[]]);g[1].push(e)}
+  const dl=k=>{const [y,m,d]=k.split('-');if(m==='99')return '';const dt=new Date(`${y}-${m}-${d==='99'?'01':d}T12:00:00`);return d==='99'?dt.toLocaleDateString('en-GB',{month:'short'}):dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+  const row=e=>`<button class="li tl" data-act="open" data-id="${esc(e.it.id)}"><span class="tld small muted">${esc(e.k?dl(e.k):'')}</span><span class="th">${poster(e.it)}</span><span class="grow"><b>${esc(e.it.title)}</b><span class="meta" style="display:block">${esc(e.s)}</span></span>${e.k&&e.k>t&&!e.k.includes('99')?'<span class="small tlsoon">Upcoming</span>':''}</button>`;
+  const hasTV=its.some(i=>i.type==='tv');
+  return `<p class="small muted tlhint">${eps?'Every TV episode at its air date, in between everything else.':hasTV?'TV shows by season. Switch to <b>By episode</b> to see each episode.':'Everything on this list in release order.'}</p><div class="chips"><button class="chip" aria-pressed="${!newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="">Oldest first</button><button class="chip" aria-pressed="${newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="new">Newest first</button></div>
+  ${view.tlLoading?'<p class="small muted">Fetching episode dates…</p>':''}
+  ${years.map(([y,es])=>`<section class="tly"><h3>${esc(y)} <small>${es.length}</small></h3><div class="list">${es.map(row).join('')}</div></section>`).join('')}
+  ${none.length?`<section class="tly"><h3>No release date <small>${none.length}</small></h3><div class="list">${none.map(row).join('')}</div></section>`:''}`}
 
 function friendsAll(){return Object.values(S.friends).map(f=>{const d=daysSince(f.last);const due=!!(f.every&&(d==null||d>f.every));return {...f,d,due}})}
 /* Friends tab: most recently seen first; never-seen at the end, by name */
@@ -2322,7 +2356,7 @@ let deferred=false;
 document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!editingIn(document.body)){deferred=false;renderAll()}},60),true);
 function renderAll(){const r=(location.hash.slice(1)||'home');renderNav(r);const m=$('#main');
   const prevQ=document.activeElement&&document.activeElement.id==='q';
-  if(editingIn(m)){deferred=true}else m.innerHTML=TYPES[r]?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
+  if(editingIn(m)){deferred=true}else m.innerHTML=isTab(r)?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
   if(prevQ&&!deferred){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
   $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&['plan','pantry'].includes(view.ktab))$('#fab').hidden=true;
   if(view.sheet&&!['redit','radd'].includes(view.sheet.kind))renderSheet();pill()}
@@ -2439,6 +2473,7 @@ function itemSheet(it){const T=TYPES[it.type];const L=links(it);const p=progress
   <label class="f">Your own link (Mezzanine, Backloggd, a ticket page…)<input type="url" data-set="link" value="${esc(it.link||'')}" placeholder="https://"></label>
   <div class="form"><label class="f">Title<input type="text" data-set="title" value="${esc(it.title)}"></label><label class="f">Subtitle<input type="text" data-set="sub" value="${esc(it.sub||'')}"></label></div>
   <label class="f">Cover image URL<input type="url" data-set="img" value="${esc(it.img||'')}" placeholder="https://"></label></div>
+  ${(()=>{const d=items().find(o=>o.id!==it.id&&o.type===it.type&&(norm(o.title)===norm(it.title)||Object.entries(it.ext||{}).some(([k,v])=>v&&k!=='imdb'&&o.ext&&String(o.ext[k])===String(v)))&&(!yearOf(o)||!yearOf(it)||yearOf(o)===yearOf(it)||Object.entries(it.ext||{}).some(([k,v])=>v&&k!=='imdb'&&o.ext&&String(o.ext[k])===String(v))));return d?`<div class="panel dup"><p><b>There’s another “${esc(d.title)}”</b> in ${esc(T.name)} (${esc(stLabel(d.type,d.status))}${(d.lists||[]).length?', on '+(d.lists||[]).map(l=>S.lists[l]?S.lists[l].name:'').filter(Boolean).join(', '):''}).</p><button class="btn" data-act="mergedup" data-id="${esc(it.id)}" data-o="${esc(d.id)}">Merge them into one</button></div>`:''})()}
   <div class="form" style="margin-top:20px"><button class="btn" data-act="attach" data-id="${esc(it.id)}">Look up details again</button><button class="btn" data-act="covers" data-id="${esc(it.id)}">Choose another cover</button><button class="btn danger" data-act="del" data-id="${esc(it.id)}">Delete</button></div>`}
 const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Date(v+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/^\d{4}-\d{2}$/.test(v)){const [y,m]=v.split('-');return new Date(+y,+m-1,15).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}return v};
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="e.g. 21 Jan 2027 or Spring 2027" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
@@ -2506,7 +2541,7 @@ async function loadCovers(it){const s=view.sheet;const seen=new Set(),list=[];co
   if(view.sheet===s){s.list=list;s.loading=false;renderSheet()}}
 function addSheet(){const s=view.sheet;
   return `<div class="sh-top"><span class="small muted">${s.attach?'Find details':'Add'}${s.list&&S.lists[s.list]?' to '+esc(S.lists[s.list].name):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
+  ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).filter(([k])=>isTab(k)||(s.list&&S.lists[s.list]&&!S.lists[s.list].type)).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
   <form id="af" class="form"><input type="search" id="aq" placeholder="Search ${esc(TYPES[s.type].name.toLowerCase())}" value="${esc(s.q||'')}" aria-label="Search" enterkeyhint="search" autocomplete="off"><button class="btn pri">Search</button></form>
   ${s.attach?'':`<div class="seg" role="group" aria-label="Add as">${stKeys(s.type).filter(k=>k!=='dropped').map(st=>`<button data-act="astatus" data-s="${st}" aria-pressed="${(s.status||'want')===st}">${esc(stLabel(s.type,st))}</button>`).join('')}</div>`}
   <div id="results" style="margin-top:10px"></div>`}
@@ -2515,7 +2550,7 @@ function paintResults(){const s=view.sheet,box=$('#results');if(!box)return;
   const manual=s.q&&!s.attach?`<button class="res" data-act="manual"><span class="poster" style="--t:var(--${s.type})"><span class="ph">+</span></span><span><b>Add "${esc(s.q)}" as typed</b><div class="small muted">Works offline. You can look up details later.</div></span></button>`:'';
   if(s.err){box.innerHTML=`<p class="muted">${navigator.onLine?'Search failed: '+esc(s.err):"You're offline, so search isn't available."}</p>`+manual;return}
   if(!s.results){box.innerHTML=manual||`<p class="muted small">${s.type==='film'&&!cfg.tmdb?'Searching Wikipedia. Add a TMDB key in Setup for better film results.':''}</p>`;return}
-  box.innerHTML=(s.results.length?s.results.map((r,i)=>`<button class="res" data-act="pick" data-i="${i}">${poster({type:s.type,img:r.img,title:r.title})}<span><b>${esc(r.title)}</b><div class="small muted">${esc(r.sub)}</div></span></button>`).join(''):'<p class="muted">No matches.</p>')+manual}
+  box.innerHTML=(s.results.length?s.results.map((r,i)=>{const d=!s.attach&&findDup(s.type,r);return `<button class="res" data-act="pick" data-i="${i}">${poster({type:s.type,img:r.img,title:r.title})}<span><b>${esc(r.title)}</b><div class="small muted">${esc(r.sub)}</div>${d?`<div class="small have">✓ Already in ${esc(TYPES[d.type].name)}${s.list&&(d.lists||[]).includes(s.list)?' and on this list':''}</div>`:''}</span></button>`}).join(''):'<p class="muted">No matches.</p>')+manual}
 async function runSearch(){const s=view.sheet;const q=($('#aq')||{}).value||'';s.q=q.trim();if(!s.q)return;s.loading=true;s.err='';s.results=null;paintResults();
   const mine=s;try{const r=await search(s.type,s.q);if(view.sheet!==mine)return;s.results=r}catch(e){s.err=e.name==='AbortError'?'timed out':e.message}s.loading=false;paintResults()}
 
@@ -2706,8 +2741,16 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   case'astatus':view.sheet.status=b.dataset.s;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));break;
   case'pick':{const s=view.sheet,r=s.results[+b.dataset.i];
     if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;if(r.series)t.series=r.series;if(r.ext&&r.ext.hc&&r.img&&t.imgSrc!=='you'&&t.img===r.img)t.imgSrc='hc';if(r.dtE){applyDt(t,r.dtE);t.sub=dtSum(r.dtE,t.venue).venue||''}put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
-    else{const n=newItem(s.type,r,s.status||'want',s.list);toast('Added '+n.title,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
-  case'manual':{const s=view.sheet;const n=newItem(s.type,{title:s.q},s.status||'want',s.list);toast('Added '+n.title);closeSheet();break}
+    else{const {it:n,fresh}=addOrReuse(s.type,r,s.status||'want',s.list);const L=s.list&&S.lists[s.list];toast(fresh?'Added '+n.title:L?`${n.title} was already in ${TYPES[n.type].name}, so it’s been added to ${L.name}`:`${n.title} is already in ${TYPES[n.type].name}`,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
+  case'lmode':view.lmode={...(view.lmode||{}),[id]:b.dataset.m};renderAll();break;
+  case'tlo':view.tlo={...(view.tlo||{}),[id]:{...((view.tlo||{})[id]||{}),[b.dataset.k]:b.dataset.v}};renderAll();break;
+  case'mergedup':{const a1=S.items[id],b1=S.items[b.dataset.o];if(!a1||!b1)break;const rank={done:6,doing:5,pull:5,next:4,book:4,hold:3,want:2,dropped:1};
+    const [keep,gone]=(rank[b1.status]||0)>(rank[a1.status]||0)?[b1,a1]:[a1,b1];
+    keep.lists=[...new Set([...(keep.lists||[]),...(gone.lists||[])])];keep.lo={...(gone.lo||{}),...(keep.lo||{})};keep.ext={...(gone.ext||{}),...(keep.ext||{})};
+    for(const k of Object.keys(gone))if(keep[k]==null||keep[k]===''||(Array.isArray(keep[k])&&!keep[k].length))keep[k]=gone[k];
+    if(gone.seen)keep.seen={...gone.seen,...(keep.seen||{})};if(gone.watches)keep.watches=[...new Set([...(keep.watches||[]),...gone.watches])].sort();
+    if(gone.notes&&keep.notes&&gone.notes!==keep.notes)keep.notes=keep.notes+'\n\n'+gone.notes;keep.id=keep.id;keep.act=now();put('items',keep,true);removeRec('items',gone.id);toast('Merged into one');openSheet({kind:'item',id:keep.id});break}
+  case'manual':{const s=view.sheet;const {it:n,fresh}=addOrReuse(s.type,{title:s.q},s.status||'want',s.list);toast(fresh?'Added '+n.title:`${n.title} was already in ${TYPES[n.type].name}`+(s.list&&S.lists[s.list]?', so it’s been added to '+S.lists[s.list].name:''));closeSheet();break}
   case'sadd':case'saddall':{const t=b.dataset.t;const sg=suggestions(t).filter(x=>a==='saddall'||x.key===b.dataset.k);for(const x of sg)newItem(t,x.r,x.status);toast(sg.length>1?`Added ${sg.length}`:'Added');applyFeeds();renderAll();break}
   case'sdis':put('dis',{id:b.dataset.k});break;
   case'renlist':{const l=S.lists[id];inlineRename(b,l);break}
@@ -2859,7 +2902,7 @@ document.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date')ret
 function toastLink(msg,label,url){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span><a href="${esc(url)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${esc(label)} ↗</a></div>`;toastT=setTimeout(()=>box.innerHTML='',7000)}
 let toastT;function toast(msg,undo,open){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span>${undo?'<button id="tu">Undo</button>':''}${open?'<button id="to">Open</button>':''}</div>`;
   if(undo)$('#tu').onclick=()=>{box.innerHTML='';undo()};if(open)$('#to').onclick=()=>{box.innerHTML='';open()};toastT=setTimeout(()=>box.innerHTML='',undo?6000:3000)}
-addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(TYPES[r])view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
+addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(isTab(r))view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
 
 /* ---------- staying up to date ----------
    An old copy left open on another device can undo changes when it syncs, so every copy checks
@@ -2880,7 +2923,7 @@ function migrate(){let ch=false;
   }
   if(ch)persist()}
 /* ---------- boot ---------- */
-{const r=location.hash.slice(1);if(TYPES[r])view.lastType=r}
+{const r=location.hash.slice(1);if(isTab(r))view.lastType=r}
 migrate();applyFeeds();applyLocg();renderAll();loadFeeds();sync();setTimeout(backfillRuntimes,5000);setTimeout(()=>ls.get('lifelog.dates3',0)?backfillDates():refreshAllDates(),6500);setTimeout(backfillIgdb,8000);setTimeout(backfillHardcover,12000);setTimeout(backfillPubDates,20000);
 /* refresh episode lists for shows in progress, at most every 2 days */
 setTimeout(async()=>{if(!navigator.onLine)return;for(const it of items().filter(i=>i.type==='tv'&&i.status!=='dropped'&&i.ext&&i.ext.tvmaze&&(!i.snames||now()-(i.epsAt||0)>(i.status==='done'?7:2)*864e5))){try{await loadEps(it);softSave(it)}catch{}}
