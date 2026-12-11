@@ -672,11 +672,11 @@ async function googleBooks(q,n=10){const j=await getJSON(`https://www.googleapis
   return (j.items||[]).map(x=>{const v=x.volumeInfo||{};const isbn=((v.industryIdentifiers||[]).find(i=>i.type==='ISBN_13')||{}).identifier||'';
     return {title:v.title+(v.subtitle&&v.title.length<12?': '+v.subtitle:''),author:(v.authors||[])[0]||'',first:(v.publishedDate||'').slice(0,4),sub:[(v.authors||[])[0],(v.publishedDate||'').slice(0,4)].filter(Boolean).join(' · '),img:gbImg(v),pages:v.pageCount||0,isbn,ext:{gb:x.id,isbn}}})}
 /* Comic Vine: no CORS, so calls go through JSONP with your own key */
-function jsonp(url){return new Promise((res,rej)=>{const cb='cvcb'+uid();const sc=document.createElement('script');let done=false;
+function jsonp(url,cbParam){return new Promise((res,rej)=>{const cb='cvcb'+uid();const sc=document.createElement('script');let done=false;
   const clean=()=>{done=true;try{delete window[cb]}catch{}sc.remove();clearTimeout(tm)};
   window[cb]=d=>{clean();res(d)};sc.onerror=()=>{if(!done){clean();rej(new Error(navigator.onLine?'no response':'offline'))}};
   const tm=setTimeout(()=>{if(!done){clean();rej(new Error('timed out'))}},15000);
-  sc.src=url+(url.includes('?')?'&':'?')+'format=jsonp&json_callback='+cb;document.head.appendChild(sc)})}
+  sc.src=url+(url.includes('?')?'&':'?')+(cbParam?cbParam+'=':'format=jsonp&json_callback=')+cb;document.head.appendChild(sc)})}
 async function cv(path,params){if(!cfg.cv)throw new Error('No Comic Vine key');const d=await jsonp(`https://comicvine.gamespot.com/api/${path}/?api_key=${enc(cfg.cv.trim())}&${params}`);
   if(d.status_code!==1)throw new Error(d.error||'Comic Vine error');return d}
 async function cvSearch(q){const d=await cv('search',`resources=volume&limit=12&query=${enc(q)}&field_list=id,name,start_year,publisher,count_of_issues,image,site_detail_url`);
@@ -723,12 +723,22 @@ async function rawgSearch(q){if(!cfg.rawg)throw new Error('No RAWG key');
   const j=await getJSON(`https://api.rawg.io/api/games?key=${enc(cfg.rawg.trim())}&search=${enc(q)}&page_size=12`);
   return (j.results||[]).map(g=>{const first=g.released||'';const plats=(g.platforms||[]).map(p=>p.platform&&p.platform.name).filter(Boolean).slice(0,4).join(', ');
     return {title:g.name,first,rel:first&&first>today()?first:'',sub:[first.slice(0,4),plats].filter(Boolean).join(' · '),img:g.background_image||'',ext:{rawg:g.id,rawgUrl:`https://rawg.io/games/${g.slug}`}}})}
+/* albums: MusicBrainz first (waits and tries again if it's busy), then Apple's UK music catalogue */
+let mbLast=0;
+async function albumSearch(q){let why='';
+  for(let t=0;t<2;t++){const wait=Math.max(0,mbLast+1100-Date.now())+(t?400:0);if(wait)await new Promise(r=>setTimeout(r,wait));mbLast=Date.now();
+    try{const j=await getJSON('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=20&query='+enc(q+' AND (primarytype:album OR primarytype:ep)'),{timeout:10000});
+      return ((j||{})['release-groups']||[]).map(g=>{const ar=((g['artist-credit']||[]).map(a=>(a.name||'')+(a.joinphrase||'')).join(''))||'';const d=g['first-release-date']||'';
+        return {first:d,title:g.title,artist:ar,sub:[ar,d.slice(0,4),g['primary-type']==='EP'?'EP':''].filter(Boolean).join(' · '),img:`https://coverartarchive.org/release-group/${g.id}/front-250`,ext:{mbid:g.id}}})}
+    catch(e){why=e.message||'';if(!/busy|rate|503|try again|timed|abort|failed to fetch|network/i.test(why))break}}
+  try{const j=await jsonp('https://itunes.apple.com/search?entity=album&country=gb&limit=20&term='+enc(q),'callback');
+    return ((j||{}).results||[]).map(a=>{const d=(a.releaseDate||'').slice(0,10);const ep=/\s-\sEP$/i.test(a.collectionName||'');const title=(a.collectionName||'').replace(/\s-\s(EP|Single)$/i,'');
+      return {first:d,title,artist:a.artistName||'',sub:[a.artistName,d.slice(0,4),ep?'EP':''].filter(Boolean).join(' · '),img:(a.artworkUrl100||'').replace('100x100bb','600x600bb'),ext:{itunes:a.collectionId}}})}
+  catch(e2){throw new Error('Album search is busy right now ('+(why||e2.message)+'). Try again in a minute.')}}
 async function search(type,q){
   if(type==='tv'){const j=await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q));
     return j.slice(0,12).map(({show:s})=>({first:s.premiered||'',title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
-  if(type==='album'){const j=await getJSON('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=20&query='+enc(q+' AND (primarytype:album OR primarytype:ep)'));
-    return ((j||{})['release-groups']||[]).map(g=>{const ar=((g['artist-credit']||[]).map(a=>(a.name||'')+(a.joinphrase||'')).join(''))||'';const d=g['first-release-date']||'';
-      return {first:d,title:g.title,artist:ar,sub:[ar,d.slice(0,4),g['primary-type']==='EP'?'EP':''].filter(Boolean).join(' · '),img:`https://coverartarchive.org/release-group/${g.id}/front-250`,ext:{mbid:g.id}}})}
+  if(type==='album')return albumSearch(q);
   if(type==='comic'&&cfg.cv)return cvSearch(q);
   if(type==='book'||type==='comic'){let [ol,gb]=await Promise.all([getJSON(`https://openlibrary.org/search.json?q=${enc(q)}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,id_goodreads`).catch(()=>null),googleBooks(q).catch(()=>null)]);if(!ol&&!gb)throw new Error(navigator.onLine?'Book search failed':'offline');
     const r=((ol||{}).docs||[]).map(d=>({first:d.first_publish_year?String(d.first_publish_year):'',title:d.title,author:d.author_name&&d.author_name[0],sub:[d.author_name&&d.author_name[0],d.first_publish_year].filter(Boolean).join(' · '),img:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`:'',pages:d.number_of_pages_median||0,ext:{ol:d.key,gr:d.id_goodreads&&d.id_goodreads[0],isbn:d.isbn&&d.isbn[0]}}));
