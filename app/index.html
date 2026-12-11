@@ -149,7 +149,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .res .have{color:var(--acc);margin-top:2px}
 .li.tl{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;align-items:center;gap:var(--s2)}.li.tl:first-child{border-top:0}
 .tld{flex:none;width:48px;text-align:right}.li.tl .th{width:34px;flex:none}.li.tl .th .poster{border-radius:4px}.li.tl .th .ph{font-size:9px;padding:3px}
-.tlsoon{flex:none;color:var(--acc)}.tlhint{margin:0 0 var(--s2)}.tly{margin-bottom:var(--s4)}
+.tlsoon{flex:none;color:var(--acc)}.tlhint{margin:0 0 var(--s2)}.tly{margin-bottom:var(--s4)}.tly>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:var(--s1);min-height:44px;margin-bottom:var(--s2)}.tly>summary::-webkit-details-marker{display:none}.tly>summary h3{margin:0;flex:1}.tlhide{flex:none}.tlhid{margin-top:var(--s4)}
+.tly>summary::before{content:'›';display:inline-block;width:14px;transition:transform .15s;color:var(--mute);font-size:20px}.tly[open]>summary::before{transform:rotate(90deg)}.tly:not([open]){margin-bottom:0}.tly:not([open])>summary{margin-bottom:0}
 .panel.dup{display:grid;gap:var(--s2);margin-top:var(--s3)}.panel.dup>*{margin:0!important}.panel.dup .btn{justify-self:start}
 .poster.alb img{object-fit:contain;background:#16181d}
 .res .poster .ph{font-size:12px;padding:4px}
@@ -955,7 +956,7 @@ function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx
 function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
 const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',first:'Original release, oldest first',firstNew:'Original release, newest first',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
 function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
-view.sort=ls.get('lifelog.sort',{});view.ksort=ls.get('lifelog.ksort','new');if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
+view.sort=ls.get('lifelog.sort',{});view.tlc=ls.get('lifelog.tlc',{});view.ksort=ls.get('lifelog.ksort','new');if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
 const firstKey=i=>i.first||(yearOf(i)?String(yearOf(i)):'~');
@@ -1133,14 +1134,19 @@ function listTimeline(its,id,eps){const o=(view.tlo||{})[id]||{},newest=o.dir===
     else{if(it.type==='tv'&&it.ext&&it.ext.tvmaze&&!it.eps)need.push(it);ents.push({k:origKey(it),it,s:[TYPES[it.type].one,it.sub].filter(Boolean).join(' · ')})}}
   if(need.length&&!view.tlLoading){view.tlLoading=1;Promise.all(need.map(x=>loadEps(x).then(()=>put('items',x,true)).catch(()=>{}))).then(()=>{view.tlLoading=0;persist();renderAll()})}
   const dated=ents.filter(e=>e.k).sort((a,b)=>a.k.localeCompare(b.k)||a.it.title.localeCompare(b.it.title)),none=ents.filter(e=>!e.k);if(newest)dated.reverse();
-  const years=[];for(const e of dated){const y=e.k.slice(0,4);let g=years[years.length-1];if(!g||g[0]!==y)years.push(g=[y,[]]);g[1].push(e)}
+  const hid=new Set(((S.lists[id]||{}).hideYears)||[]);const hiddenYrs=[...new Set(dated.map(e=>e.k.slice(0,4)).filter(y=>hid.has(y)))].sort();
+  const years=[];for(const e of dated){const y=e.k.slice(0,4);if(hid.has(y))continue;let g=years[years.length-1];if(!g||g[0]!==y)years.push(g=[y,[]]);g[1].push(e)}
   const dl=k=>{const [y,m,d]=k.split('-');if(m==='99')return '';const dt=new Date(`${y}-${m}-${d==='99'?'01':d}T12:00:00`);return d==='99'?dt.toLocaleDateString('en-GB',{month:'short'}):dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
   const row=e=>`<button class="li tl" data-act="open" data-id="${esc(e.it.id)}"><span class="tld small muted">${esc(e.k?dl(e.k):'')}</span><span class="th">${poster(e.it)}</span><span class="grow"><b>${esc(e.it.title)}</b><span class="meta" style="display:block">${esc(e.s)}</span></span>${e.k&&e.k>t&&!e.k.includes('99')?'<span class="small tlsoon">Upcoming</span>':''}</button>`;
   const hasTV=its.some(i=>i.type==='tv');
-  return `<p class="small muted tlhint">${eps?'Every TV episode at its air date, in between everything else.':hasTV?'TV shows by season. Switch to <b>By episode</b> to see each episode.':'Everything on this list in release order.'}</p><div class="chips"><button class="chip" aria-pressed="${!newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="">Oldest first</button><button class="chip" aria-pressed="${newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="new">Newest first</button></div>
+  return `<p class="small muted tlhint">${eps?'Every TV episode at its air date, in between everything else.':hasTV?'TV shows by season. Switch to <b>By episode</b> to see each episode.':'Everything on this list in release order.'}</p><div class="chips"><button class="chip" aria-pressed="${!newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="">Oldest first</button><button class="chip" aria-pressed="${newest}" data-act="tlo" data-id="${esc(id)}" data-k="dir" data-v="new">Newest first</button>${years.length>1?`<button class="chip" data-act="tlall" data-id="${esc(id)}" data-v="${years.every(([y])=>((view.tlc||{})[id]||{})[y])?'open':'close'}">${years.every(([y])=>((view.tlc||{})[id]||{})[y])?'Open all years':'Close all years'}</button>`:''}</div>
   ${view.tlLoading?'<p class="small muted">Fetching episode dates…</p>':''}
-  ${years.map(([y,es])=>`<section class="tly"><h3>${esc(y)} <small>${es.length}</small></h3><div class="list">${es.map(row).join('')}</div></section>`).join('')}
-  ${none.length?`<section class="tly"><h3>No release date <small>${none.length}</small></h3><div class="list">${none.map(row).join('')}</div></section>`:''}`}
+  ${years.map(([y,es])=>yearBlock(id,y,esc(y),es,row)).join('')}
+  ${none.length&&!hid.has('none')?yearBlock(id,'none','No release date',none,row):''}
+  ${hiddenYrs.length||(none.length&&hid.has('none'))?`<div class="tlhid"><div class="chiplbl small muted">Hidden from this view · tap to show</div><div class="chips">${[...hiddenYrs,...(none.length&&hid.has('none')?['none']:[])].map(y=>`<button class="chip" data-act="tlshow" data-id="${esc(id)}" data-y="${esc(y)}">${y==='none'?'No release date':esc(y)}</button>`).join('')}${hiddenYrs.length+(none.length&&hid.has('none')?1:0)>1?`<button class="chip" data-act="tlshow" data-id="${esc(id)}" data-y="*">Show all</button>`:''}</div></div>`:''}`}
+/* a year in the timeline: tap its heading to close or open it; remembered per list */
+function yearBlock(id,y,label,es,row){const shut=!!((view.tlc||{})[id]||{})[y];
+  return `<details class="tly"${shut?'':' open'} data-tl="${esc(id)}" data-y="${esc(y)}"><summary><h3>${label} <small>${es.length}</small></h3><button class="btn sm tlhide" data-hy="${esc(y)}" data-tl="${esc(id)}" aria-label="Hide ${label} from this view">Hide</button></summary><div class="list">${es.map(row).join('')}</div></details>`}
 
 function friendsAll(){return Object.values(S.friends).map(f=>{const d=daysSince(f.last);const due=!!(f.every&&(d==null||d>f.every));return {...f,d,due}})}
 /* Friends tab: most recently seen first; never-seen at the end, by name */
@@ -2743,6 +2749,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
     if(s.attach){const t=S.items[s.attach];t.title=r.title;const was=t.imgSrc==='you'?t.img:'';unlinkItem(t);if(was){t.img=was;t.imgSrc='you'}t.ext={...(t.ext||{}),...r.ext};if(r.pages)t.pages=r.pages;t.sub=r.sub||'';if(!t.img){t.img=r.img||'';t.imgSrc=''}if(r.first)t.first=r.first;if(r.year)t.year=r.year;if(r.series)t.series=r.series;if(r.ext&&r.ext.hc&&r.img&&t.imgSrc!=='you'&&t.img===r.img)t.imgSrc='hc';if(r.dtE){applyDt(t,r.dtE);t.sub=dtSum(r.dtE,t.venue).venue||''}put('items',t,true);enrich(t);openSheet({kind:'item',id:t.id})}
     else{const {it:n,fresh}=addOrReuse(s.type,r,s.status||'want',s.list);const L=s.list&&S.lists[s.list];toast(fresh?'Added '+n.title:L?`${n.title} was already in ${TYPES[n.type].name}, so it’s been added to ${L.name}`:`${n.title} is already in ${TYPES[n.type].name}`,null,()=>openSheet({kind:'item',id:n.id}));closeSheet()}break}
   case'lmode':view.lmode={...(view.lmode||{}),[id]:b.dataset.m};renderAll();break;
+  case'tlshow':{const l=S.lists[id];if(l){l.hideYears=b.dataset.y==='*'?[]:(l.hideYears||[]).filter(y=>y!==b.dataset.y);put('lists',l)}break}
+  case'tlall':{const yrs=[...document.querySelectorAll(`details.tly[data-tl="${CSS.escape(id)}"]`)].map(d=>d.dataset.y);const c={};if(b.dataset.v==='close')for(const y of yrs)c[y]=1;view.tlc={...(view.tlc||{}),[id]:c};try{ls.set('lifelog.tlc',view.tlc)}catch{}renderAll();break}
   case'tlo':view.tlo={...(view.tlo||{}),[id]:{...((view.tlo||{})[id]||{}),[b.dataset.k]:b.dataset.v}};renderAll();break;
   case'mergedup':{const a1=S.items[id],b1=S.items[b.dataset.o];if(!a1||!b1)break;const rank={done:6,doing:5,pull:5,next:4,book:4,hold:3,want:2,dropped:1};
     const [keep,gone]=(rank[b1.status]||0)>(rank[a1.status]||0)?[b1,a1]:[a1,b1];
@@ -2902,6 +2910,9 @@ document.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date')ret
 function toastLink(msg,label,url){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span><a href="${esc(url)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">${esc(label)} ↗</a></div>`;toastT=setTimeout(()=>box.innerHTML='',7000)}
 let toastT;function toast(msg,undo,open){const box=$('#toasts');clearTimeout(toastT);box.innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span>${undo?'<button id="tu">Undo</button>':''}${open?'<button id="to">Open</button>':''}</div>`;
   if(undo)$('#tu').onclick=()=>{box.innerHTML='';undo()};if(open)$('#to').onclick=()=>{box.innerHTML='';open()};toastT=setTimeout(()=>box.innerHTML='',undo?6000:3000)}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-hy]');if(!b)return;e.preventDefault();e.stopPropagation();const l=S.lists[b.dataset.tl];if(!l)return;l.hideYears=[...new Set([...(l.hideYears||[]),b.dataset.hy])];put('lists',l);toast((b.dataset.hy==='none'?'No release date':b.dataset.hy)+' hidden from this view')},true);
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('tly')||!d.dataset.tl)return;const id=d.dataset.tl,y=d.dataset.y;const c={...((view.tlc||{})[id]||{})};if(d.open)delete c[y];else c[y]=1;view.tlc={...(view.tlc||{}),[id]:c};try{ls.set('lifelog.tlc',view.tlc)}catch{}
+  const b=document.querySelector(`[data-act=tlall][data-id="${CSS.escape(id)}"]`);if(b){const all=[...document.querySelectorAll(`details.tly[data-tl="${CSS.escape(id)}"]`)].filter(x=>x.dataset.y!=='none').every(x=>!x.open);b.dataset.v=all?'open':'close';b.textContent=all?'Open all years':'Close all years'}},true);
 addEventListener('hashchange',()=>{const r=location.hash.slice(1);view.reorder=null;view.texp=null;if(isTab(r))view.lastType=r;view.q='';if(view.sheet)closeSheet();else renderAll();scrollTo(0,0)});
 
 /* ---------- staying up to date ----------
