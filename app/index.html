@@ -438,7 +438,7 @@ function removeRec(coll,id){const rec=S[coll][id];if(!rec)return;delete S[coll][
   toast('Deleted',()=>{delete S.del[id];put(coll,rec)})}
 const items=()=>Object.values(S.items);
 
-const USER_FIELDS=['act','status','doneDate','doneSrc','visit','vtime','rating','seen','seenI','page','lists','ord','holdAt','notes','title','tickets','rel','plan','watches','venue','runtime','first','firstWhere','dir','img','imgSrc','series','date','end','opens','link'];
+const USER_FIELDS=['act','status','doneDate','doneSrc','visit','vtime','rating','seen','seenI','page','lists','ord','holdAt','notes','title','tickets','rel','plan','watches','venue','runtime','first','firstWhere','firstSrc','dir','img','imgSrc','series','date','end','opens','link'];
 function merge(a,b){const o=blank();o.del={...a.del};for(const k in b.del)o.del[k]=Math.max(o.del[k]||0,b.del[k]);
   for(const c of COLLS){const ids=new Set([...Object.keys(a[c]),...Object.keys(b[c])]);
     for(const id of ids){const x=a[c][id],y=b[c][id];let r=!x?y:!y?x:((y.u||0)>(x.u||0)?y:x);if(o.del[id]&&o.del[id]>=(r.u||0))continue;
@@ -787,7 +787,7 @@ function wdFirst(c){const all=(c.P577||[]).map(x=>({d:wdTime(x.mainsnak&&x.mains
   if(!all.length)return null;const pad=d=>(d+'-00-00').slice(0,10);all.sort((a,b)=>pad(a.d).localeCompare(pad(b.d)));
   let best=all[0];if(!fullDay(best.d)){const f=all.filter(x=>fullDay(x.d)&&x.d.startsWith(best.d));if(f.length)best={d:f[0].d,q:f[0].q||best.q}}
   return best}
-async function setFirstFromWd(items_,force){const need=[];for(const [i,c] of items_){const b=wdFirst(c);if(!b)continue;if(force||fullDay(b.d)||!fullDay(i.first))i.first=b.d;if(force)delete i.firstWhere;i._fq=b.q;if(b.q)need.push(b.q)}
+async function setFirstFromWd(items_,force){const need=[];for(const [i,c] of items_){const b=wdFirst(c);if(!b)continue;if(i.firstSrc!=='you'&&(force||fullDay(b.d)||!fullDay(i.first)))i.first=b.d;if(force)delete i.firstWhere;i._fq=b.q;if(b.q)need.push(b.q)}
   let L={};if(need.length){try{L=await wdLabels([...new Set(need)].slice(0,50))}catch{}}
   for(const [i] of items_){if(i._fq&&L[i._fq])i.firstWhere=L[i._fq];delete i._fq}}
 /* re-check every film and TV date from the sources: original release (and where), UK release */
@@ -806,8 +806,8 @@ async function refreshAllDates(manual){if(datesBusy||!navigator.onLine)return;da
         const r=await getJSON(`https://api.themoviedb.org/3/movie/${enc(i.ext.tmdb)}/release_dates${q}`,o);const res=r.results||[];
         const gb=(res.find(x=>x.iso_3166_1==='GB')||{}).release_dates||[];const pick=[3,2,4,5,6].map(t=>gb.filter(x=>x.type===t).map(x=>x.release_date.slice(0,10)).sort()[0]).find(Boolean);if(pick)i.rel=pick;
         if(!fullDay(i.first)||!i.firstWhere){let best=null;for(const c of res)for(const d of c.release_dates||[]){const v=(d.release_date||'').slice(0,10);if(fullDay(v)&&(!best||v<best[0]))best=[v,c.iso_3166_1]}
-          if(best&&(!fullDay(i.first)||best[0]<i.first)){i.first=best[0];i.firstWhere=regionName(best[1])}}}catch{}await new Promise(r=>setTimeout(r,250))}
-      else if(i.type==='tv'&&i.ext.tvmaze){try{await loadEps(i);const sh=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(sh.premiered))i.first=sh.premiered;i.firstWhere=tvWhere(sh)}catch{}await new Promise(r=>setTimeout(r,700))}
+          if(best&&i.firstSrc!=='you'&&(!fullDay(i.first)||best[0]<i.first)){i.first=best[0];i.firstWhere=regionName(best[1])}}}catch{}await new Promise(r=>setTimeout(r,250))}
+      else if(i.type==='tv'&&i.ext.tvmaze){try{await loadEps(i);const sh=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(sh.premiered)&&i.firstSrc!=='you')i.first=sh.premiered;i.firstWhere=tvWhere(sh)}catch{}await new Promise(r=>setTimeout(r,700))}
       else continue;
       n++;if(n%5===0)msg(`Checked ${Math.min(n,todo.length)} of ${todo.length}…`)}
     for(const i of todo){i.fdTry2=now();if(before.get(i.id)!==[i.first,i.firstWhere,i.rel,i.relAuto].join('|')){changed++;i.u=now()}S.items[i.id]=i}
@@ -821,8 +821,8 @@ async function backfillDates(){if(!navigator.onLine)return;const t=now();
   for(let n=0;n<wd.length;n+=50){const part=wd.slice(n,n+50);try{const j=await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${part.map(i=>enc(i.ext.wd)).join('|')}&props=claims&format=json&origin=*`);
     await setFirstFromWd(part.map(i=>[i,(((j.entities||{})[i.ext.wd]||{}).claims)||{}]))}catch{return}}
   for(const i of todo.filter(i=>!fullDay(i.first)||!i.firstWhere)){try{
-      if(i.type==='tv'&&i.ext.tvmaze){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(j.premiered)&&!fullDay(i.first))i.first=j.premiered;if(!i.firstWhere)i.firstWhere=tvWhere(j);await new Promise(r=>setTimeout(r,600))}
-      else if(i.type==='film'&&i.ext.tmdb&&cfg.tmdb){const k=cfg.tmdb.trim(),bearer=k.length>40;const j=await getJSON(`https://api.themoviedb.org/3/movie/${enc(i.ext.tmdb)}${bearer?'':'?api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});if(fullDay(j.release_date)&&!fullDay(i.first))i.first=j.release_date;if(!i.firstWhere&&(j.origin_country||[])[0])i.firstWhere=regionName(j.origin_country[0]);await new Promise(r=>setTimeout(r,250))}}
+      if(i.type==='tv'&&i.ext.tvmaze){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(i.ext.tvmaze)}`);if(fullDay(j.premiered)&&!fullDay(i.first)&&i.firstSrc!=='you')i.first=j.premiered;if(!i.firstWhere)i.firstWhere=tvWhere(j);await new Promise(r=>setTimeout(r,600))}
+      else if(i.type==='film'&&i.ext.tmdb&&cfg.tmdb){const k=cfg.tmdb.trim(),bearer=k.length>40;const j=await getJSON(`https://api.themoviedb.org/3/movie/${enc(i.ext.tmdb)}${bearer?'':'?api_key='+enc(k)}`,bearer?{headers:{Authorization:'Bearer '+k}}:{});if(fullDay(j.release_date)&&!fullDay(i.first)&&i.firstSrc!=='you')i.first=j.release_date;if(!i.firstWhere&&(j.origin_country||[])[0])i.firstWhere=regionName(j.origin_country[0]);await new Promise(r=>setTimeout(r,250))}}
     catch{if(!navigator.onLine)break}}
   for(const i of todo){i.fdTry2=t;i.u=now();S.items[i.id]=i}persist();renderAll()}
 async function enrich(it,quiet){
@@ -838,7 +838,7 @@ async function enrich(it,quiet){
       it.ext={...it.ext,...(lbx?{lbx}:{}),...(tmdb?{tmdb}:{}),...(gr?{gr}:{})};
       if(pub&&pub.time&&!it.year)it.year=pub.time.slice(1,5);
       if(it.type==='film')await setFirstFromWd([[it,c]]);
-      else{const all=(c.P577||[]).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(all[0]&&(!it.first||all[0].length>it.first.length||all[0]<it.first))it.first=all[0]}
+      else{const all=(c.P577||[]).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(all[0]&&it.firstSrc!=='you'&&(!it.first||all[0].length>it.first.length||all[0]<it.first))it.first=all[0]}
       if(it.type==='film'){
         /* UK release only: a publication date qualified with the UK as its place */
         if(!it.rel){const uk=(c.P577||[]).filter(x=>((x.qualifiers||{}).P291||[]).some(q=>q.datavalue&&UK_PLACES.includes(q.datavalue.value.id))).map(x=>wdTime(x.mainsnak.datavalue&&x.mainsnak.datavalue.value)).filter(Boolean).sort();if(uk[0])it.rel=uk[0]}
@@ -856,7 +856,7 @@ async function enrich(it,quiet){
 async function loadEps(it){const j=await getJSON(`https://api.tvmaze.com/shows/${enc(it.ext.tvmaze)}?embed[]=episodes&embed[]=seasons`);
   /* named seasons ("Night Country", "Coven"): skip plain "Season 2" / "Series 2" */
   it.snames={};for(const x of ((j._embedded||{}).seasons)||[]){const nm=String(x.name||'').trim();if(nm&&!/^(season|series|part|volume|book)\s*\d+$/i.test(nm)&&nm.toLowerCase()!==String(it.title||'').toLowerCase())it.snames[x.number]=nm}
-  if(/^\d{4}-\d{2}-\d{2}$/.test(j.premiered||'')&&!/^\d{4}-\d{2}-\d{2}$/.test(it.first||''))it.first=j.premiered;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(j.premiered||'')&&!/^\d{4}-\d{2}-\d{2}$/.test(it.first||'')&&it.firstSrc!=='you')it.first=j.premiered;
   if(!it.firstWhere)it.firstWhere=tvWhere(j);
   const eps=((j._embedded||{}).episodes)||[];it.eps=eps.map(e=>[e.id,e.season,e.number==null?0:e.number,e.name||'',e.airdate||'']);it.epsAt=now();it.seen=it.seen||{};
   const net=j.network,web=j.webChannel,country=(net&&net.country&&net.country.code)||(web&&web.country&&web.country.code)||'';
@@ -965,7 +965,7 @@ function applyOrder(coll,ctx,ids,moved){const recs=ids.map(id=>S[coll][id]).filt
 function reorderList(recs,ctx,coll){return `<div class="rol" data-ctx="${esc(ctx)}" data-coll="${coll}">${recs.map((r,i)=>`<div class="ro" data-id="${esc(r.id)}">${coll==='items'?`<span class="th">${poster(r)}</span>`:''}<span class="grow">${esc(r.title||r.text||r.name)}${coll==='items'&&r.sub?`<div class="meta">${esc(r.sub)}</div>`:''}</span><button class="mv" data-act="mv" data-d="-1" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="mv" data-act="mv" data-d="1" aria-label="Move down" ${i<recs.length-1?'':'disabled'}>↓</button><span class="grip" aria-hidden="true">≡</span></div>`).join('')}</div>`}
 function reorderBtn(ctx){return view.reorder===ctx?`<button class="btn sm pri" data-act="reorder" data-ctx="">Done</button>`:`<button class="btn sm" data-act="reorder" data-ctx="${esc(ctx)}">Reorder</button>`}
 const SORTS={custom:'Custom order',smart:'Automatic',release:'UK release, soonest',director:'Group by director',added:'Recently added',updated:'Recently updated',title:'Title A–Z',first:'Original release, oldest first',firstNew:'Original release, newest first',rating:'Your rating, highest',finished:'Finished, newest',progress:'Furthest along',author:'Author A–Z',date:'Date, soonest'};
-function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
+function sortOpts(type){return Object.keys(SORTS).filter(k=>k==='release'?['film','tv','book','game','list'].includes(type):k==='director'?type==='film'||type==='list':k==='author'?type==='book'||type==='comic'||type==='list':k==='date'?type==='theatre'||type==='exhibition'||type==='list':k==='progress'?['tv','book','comic','list'].includes(type):true)}
 view.sort=ls.get('lifelog.sort',{});view.tlc=ls.get('lifelog.tlc',{});view.ksort=ls.get('lifelog.ksort','new');if(!ls.get('lifelog.sort2',0)){for(const k of Object.keys(TYPES))if(view.sort[k]==='custom')delete view.sort[k];ls.set('lifelog.sort',view.sort);ls.set('lifelog.sort2',1)}
 const sortTitle=t=>String(t||'').toLowerCase().replace(/^(the|a|an)\s+/,'');
 const yearOf=i=>+(i.year||((i.sub||'').match(/\b(1[89]|20)\d{2}\b/)||[0])[0])||0;
@@ -973,12 +973,12 @@ const firstKey=i=>i.first||(yearOf(i)?String(yearOf(i)):'~');
 function sortBy(a,mode){const cmp={
   added:(x,y)=>(y.added||0)-(x.added||0),updated:(x,y)=>(y.u||0)-(x.u||0),
   title:(x,y)=>sortTitle(x.title).localeCompare(sortTitle(y.title)),
-  first:(x,y)=>firstKey(x).localeCompare(firstKey(y)),firstNew:(x,y)=>(firstKey(y)==='~'?'':firstKey(y)).localeCompare(firstKey(x)==='~'?'':firstKey(x)),rating:(x,y)=>(y.rating||0)-(x.rating||0),
+  first:(x,y)=>(origKey(x)||'~').localeCompare(origKey(y)||'~'),firstNew:(x,y)=>(origKey(y)||'').localeCompare(origKey(x)||''),rating:(x,y)=>(y.rating||0)-(x.rating||0),
   finished:(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||''),
   progress:(x,y)=>(progress(y)??-1)-(progress(x)??-1),
   author:(x,y)=>String(x.sub||'~').toLowerCase().localeCompare(String(y.sub||'~').toLowerCase()),
   date:(x,y)=>(dkey(x.date)||'z').localeCompare(dkey(y.date)||'z'),
-  release:(x,y)=>(dkey(relOf(x))||'z').localeCompare(dkey(relOf(y))||'z'),
+  release:(x,y)=>(relKey(x)||'z').localeCompare(relKey(y)||'z'),
   director:(x,y)=>String(x.dir||'~').localeCompare(String(y.dir||'~'))||ordGet(x)-ordGet(y)}[mode];
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
 function sortSel(key,type){const cur=view.sort[key]||(TYPES[key]?'smart':'custom');return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
@@ -2499,7 +2499,8 @@ const fmtEdit=v=>{if(!v)return'';if(/^\d{4}-\d{2}-\d{2}$/.test(v))return new Dat
 function dateField(label,key,v,hint){return `<label class="f">${esc(label)}<span class="dfield"><input type="text" data-set="${key}" data-dish="1" value="${esc(fmtEdit(v))}" placeholder="e.g. 21 Jan 2027 or Spring 2027" autocomplete="off"><input type="date" class="dpick" data-pick="${key}" aria-label="Pick a date for ${esc(label)}" value="${/^\d{4}-\d{2}-\d{2}$/.test(v||'')?esc(v):''}"></span>${hint?`<span class="small muted">${hint}</span>`:''}</label>`}
 const RUNF=it=>`<label class="f">Runtime (minutes)<input type="number" inputmode="numeric" min="0" data-set="runtime" value="${it.runtime||''}" placeholder="Filled in when known">${it.runtime?`<span class="small muted">${fmtRun(+it.runtime)}</span>`:''}</label>`;
 function itemFields(it){const f=[];
-  if(it.type==='book'&&it.status!=='done')f.push(dateField('UK publication date','rel',relOf(it),!it.rel&&it.pubAuto?(it.relUS?'Only a '+esc(it.relWhere||'US')+' date found so far':'Found automatically'):''));
+  if(it.type==='book')f.push(dateField('Original publication','first',dkey(it.first)&&!/99/.test(dkey(it.first))?dkey(it.first):'',it.firstSrc==='you'?'Set by you, so automatic look-ups won’t change it':it.first&&!/^\d{4}-\d{2}-\d{2}$/.test(String(it.first))?'Only the year is known ('+esc(String(it.first).slice(0,4))+')':''),
+    dateField('UK publication date','rel',relOf(it),!it.rel&&it.pubAuto?(it.relUS?'Only a '+esc(it.relWhere||'US')+' date found so far':'Found automatically'):''));
   if(it.type==='book')f.push(`<label class="f">Series<input type="text" data-set="series" value="${esc(it.series||'')}" placeholder="e.g. The Expanse #2"></label>`);
   if(it.type==='game')f.push(dateField('Release date','rel',it.rel));
   if(it.type==='film'||it.type==='tv')f.push(dateField(it.type==='tv'?'Original premiere':'Original release','first',it.first,it.firstWhere?'First released in '+esc(it.firstWhere):''));
@@ -2708,7 +2709,7 @@ function commitImport(){const d=view.imp.data;view.imp.stop=true;const created=[
     const n=(perType[e.type]=(perType[e.type]||0)+1);
     const it={id:uid(),type:e.type,title,sub:r?r.sub||'':'',img:r?r.img||'':'',status:e.status,lists:e.lists.map(l=>listId(e.type,l)),ext:r?{...r.ext}:{},added:t0+n,u:t0};
     for(const k of ['plan','rel','date','end','opens','venue','dir','notes'])if(e[k])it[k]=e[k];
-    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year;if(r.first)it.first=r.first;if(e.type==='game'&&r.rel&&!it.rel)it.rel=r.rel}
+    if(r){if(r.pages)it.pages=r.pages;if(r.year)it.year=r.year;if(r.first&&it.firstSrc!=='you')it.first=r.first;if(e.type==='game'&&r.rel&&!it.rel)it.rel=r.rel}
     if(it.ext.lbxUrl){it.link=it.ext.lbxUrl;delete it.ext.lbxUrl}
     it.ord=n*10-1e6;S.items[it.id]=it;created.push(it)}
   persist();applyFeeds();view.imp=null;location.hash='home';
@@ -2871,10 +2872,10 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.matches&&t.matches('[data-rimg]')&&t.files&&t.files[0]){setRecipePhoto(t.files[0]);return}
   if(t.id==='ksort'){view.ksort=t.value;ls.set('lifelog.ksort',t.value);renderAll();return}
   if(t.classList.contains('sortsel')){view.sort[t.dataset.sk]=t.value;ls.set('lifelog.sort',view.sort);renderAll();return}
-  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first')delete it.firstWhere;if(t.dataset.pick==='doneDate')it.doneSrc='you';put('items',it);return}
+  if(t.dataset.pick&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];if(!t.value)return;it[t.dataset.pick]=t.value;if(t.dataset.pick==='first'){delete it.firstWhere;it.firstSrc='you'}if(t.dataset.pick==='rel'&&it.type==='book'&&(!dkey(it.first)||dkey(it.first).replace(/99/g,'00')>t.value)){it.first=t.value;it.firstSrc='you';delete it.firstWhere}if(t.dataset.pick==='doneDate')it.doneSrc='you';put('items',it);return}
   if(t.dataset.set&&view.sheet&&view.sheet.kind==='item'){const it=S.items[view.sheet.id];let v=t.value;if(t.dataset.dish){v=parseDateish(v,it.status==='done');}if(t.type==='number')v=v===''?0:Math.max(0,+v);
     if(t.type==='url'&&v&&!safeUrl(v)){toast('Links need to start with https://');return}
-    it[t.dataset.set]=v;if(t.dataset.set==='first')delete it.firstWhere;if(t.dataset.set==='doneDate')it.doneSrc='you';if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
+    it[t.dataset.set]=v;if(t.dataset.set==='first'){delete it.firstWhere;it.firstSrc=v?'you':''}if(t.dataset.set==='rel'&&v&&it.type==='book'&&(!dkey(it.first)||dkey(it.first).replace(/99/g,'00')>v)){it.first=v;it.firstSrc='you';delete it.firstWhere}if(t.dataset.set==='doneDate')it.doneSrc='you';if(t.dataset.set==='img')it.imgSrc=v?'you':'';if(t.dataset.set==='page'){it.pdate=today();if(it.status==='want'&&v)it.status='doing'}put('items',it)}
   if(t.dataset.gset&&t.value){logGroup(t.dataset.id,t.value);return}
   if(t.dataset.gadd&&t.value){const f=S.friends[t.value],g=S.groups[t.dataset.gadd];if(f&&g){f.groups=[...new Set([...(f.groups||[]),g.id])];mergeDates(f,g.log||[g.last]);put('friends',f);toast(`Added ${f.name} to ${g.name}`)}return}
   if(t.dataset.vset){const v=S.venues[t.dataset.id];if(!v)return;if(t.value&&!safeUrl(t.value)){toast('Links need to start with https://');return}v.link=t.value;put('venues',v);return}
