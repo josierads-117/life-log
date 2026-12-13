@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Pull Goodreads and Letterboxd feeds
+        id: feeds
+        continue-on-error: true
         run: python3 scripts/fetch_feeds.py
         env:
           GOODREADS_USER_ID: ${{ vars.GOODREADS_USER_ID }}
@@ -33,6 +35,7 @@ jobs:
           METRON_TOKEN: ${{ secrets.METRON_TOKEN || vars.METRON_TOKEN }}
 
       - name: Pull theatre, exhibition and cinema listings (Data Thistle)
+        id: dt
         continue-on-error: true
         run: python3 scripts/datathistle.py
         env:
@@ -48,11 +51,20 @@ jobs:
           node-version: 22
 
       - name: Pull League of Comic Geeks lists (unofficial)
+        id: locg
         continue-on-error: true
         run: |
           cd scripts && npm install --no-save --no-audit --no-fund comicgeeks@1 impit && node locg.mjs
         env:
           LOCG_USER: ${{ vars.LOCG_USER }}
+
+      - name: Write a build report for the app's Status & logs page
+        run: |
+          mkdir -p app/data
+          printf '{"at":"%s","sha":"%s","run":"%s/%s/actions/runs/%s","trigger":"%s","steps":{"feeds":"%s","listings":"%s","locg":"%s"}}\n' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${GITHUB_SHA::12}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "${{ github.event_name }}" \
+            "${{ steps.feeds.outcome }}" "${{ steps.dt.outcome }}" "${{ steps.locg.outcome }}" > app/data/build.json
+          cat app/data/build.json
 
       - name: Stamp this build so open copies of the app know to update
         run: sed -i "s/content=\"__BUILD__\"/content=\"${GITHUB_SHA::12}\"/" app/index.html
