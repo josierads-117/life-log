@@ -453,9 +453,35 @@ let feeds=ls.get('shelf.feeds',null);
 let seq=ls.get('shelf.seq',0),syncedSeq=ls.get('shelf.syncedSeq',0);
 const view={venue:{},st:{},q:'',sheet:null,fexp:null,doneAll:{},tl:{},newtl:null,grp:null,newgrp:false,reorder:null,tcat:null,newtcat:false,texp:null};
 const saveCfg=()=>ls.set('shelf.cfg',cfg);
-let saveT=null,warnedFull=0;function flushSave(){clearTimeout(saveT);saveT=null;if(!ls.set('shelf.data',S)&&!warnedFull){warnedFull=1;setTimeout(()=>toast('This device’s storage for Life Log is full, so changes aren’t being saved here. See Setup → Status & logs.'),50)}}
+/* ---------- saving on this device ----------
+   The small browser store (about 5 MB on iPhone) holds the library itself. Recipe photos and the
+   episode / issue lists live in the browser's database, which has far more room. */
+const IDB={db:null,ok:typeof indexedDB!=='undefined',
+  open(){if(this.db)return Promise.resolve(this.db);return new Promise((res,rej)=>{let r;try{r=indexedDB.open('lifelog',1)}catch(e){this.ok=false;return rej(e)}
+    r.onupgradeneeded=()=>{r.result.createObjectStore('blobs')};r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>{this.ok=false;rej(r.error)}})},
+  async putMany(o){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('blobs','readwrite'),st=t.objectStore('blobs');for(const [k,v] of Object.entries(o)){if(v===null)st.delete(k);else st.put(v,k)}t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+  async all(){const db=await this.open();return new Promise((res,rej)=>{const out={},t=db.transaction('blobs','readonly'),c=t.objectStore('blobs').openCursor();c.onsuccess=()=>{const x=c.result;if(x){out[x.key]=x.value;x.continue()}else res(out)};c.onerror=()=>rej(c.error)})}};
+const bigSig=new Map();let hydrated=false;
+const cacheSig=it=>[it.epsAt||0,(it.eps||[]).length,it.issAt||0,(it.iss||[]).length].join(':');
+function bigPending(){const w={},sg={};
+  for(const [id,it] of Object.entries(S.items))if(CACHE_F.some(k=>it[k]!=null)){const s=cacheSig(it);if(bigSig.get('c:'+id)!==s){w['c:'+id]={eps:it.eps,epsAt:it.epsAt,iss:it.iss,issAt:it.issAt};sg['c:'+id]=s}}
+  for(const [id,r] of Object.entries(S.recipes||{}))if(r.img&&/^data:/.test(r.img)){const s=String(r.img.length);if(bigSig.get('ph:'+id)!==s){w['ph:'+id]=r.img;sg['ph:'+id]=s}}
+  return [w,sg]}
+/* bring photos and episode lists back in after loading */
+let hydP=null;function hydrate(){return hydP=hydP||(async()=>{if(!IDB.ok){hydrated=true;return}try{const all=await IDB.all();let n=0;
+  for(const [k,v] of Object.entries(all)){if(k.startsWith('ph:')){const r=S.recipes&&S.recipes[k.slice(3)];if(r&&(!r.img||/^photo:/.test(r.img))){r.img=v;n++}bigSig.set(k,String((v||'').length))}
+    else if(k.startsWith('c:')){const it=S.items[k.slice(2)];if(it&&v){for(const f of CACHE_F)if(it[f]==null&&v[f]!=null){it[f]=v[f];n++}bigSig.set(k,cacheSig(it))}}}
+  hydrated=true;if(n){itemsC=null;kmemo=null;renderAll()}}catch(e){IDB.ok=false;hydrated=true;logEv('storage','Couldn’t read database storage: '+(e&&e.message),'',1)}})()}
+let saveT=null,warnedFull=0,saving=0;
+const saveLs=v=>{const ok=ls.set('shelf.data',v);if(!ok&&!warnedFull){warnedFull=1;setTimeout(()=>toast('This device’s storage for Life Log is full, so changes aren’t being saved here. They’re still synced. See Setup → Status & logs.'),50)}return ok};
+/* photos and episode lists go to the database first; only then is the lean library saved, so nothing is ever dropped */
+function flushSave(){clearTimeout(saveT);saveT=null;
+  if(!hydrated||!IDB.ok){saveLs(S);return}
+  const [w,sg]=bigPending();if(!Object.keys(w).length){saveLs(toWire(S)[0]);return}
+  saving++;IDB.putMany(w).then(()=>{for(const [k,v] of Object.entries(sg))bigSig.set(k,v);saveLs(toWire(S)[0])}).catch(e=>{IDB.ok=false;logEv('storage','Database storage unavailable: '+(e&&e.message),'',1);saveLs(S)}).finally(()=>{saving--})}
 function persist(){itemsC=null;kmemo=null;seq++;ls.set('shelf.seq',seq);clearTimeout(saveT);saveT=setTimeout(flushSave,400);scheduleSync()}
 addEventListener('pagehide',()=>{if(saveT)flushSave()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)flushSave()});
+hydrate().then(()=>{/* move anything heavy still in the small store across */const raw=localStorage.getItem('shelf.data')||'';if(/"(eps|iss)":\s*\[|"img":\s*"data:/.test(raw))flushSave()});
 function put(coll,rec,quiet){itemsC=null;kmemo=null;rec.u=now();if(coll==='items'&&!quiet)rec.act=rec.u;S[coll][rec.id]=rec;persist();if(!quiet)renderAll()}
 function removeRec(coll,id){itemsC=null;const rec=S[coll][id];if(!rec)return;delete S[coll][id];S.del[id]=now();persist();renderAll();
   toast('Deleted',()=>{delete S.del[id];put(coll,rec)})}
@@ -483,7 +509,7 @@ function toWire(s){const o={...s,items:{},recipes:{}},ph={};
   return [o,ph]}
 const photoSig=ph=>Object.keys(ph).sort().map(k=>k+':'+ph[k].length).join(',');
 function keepLocal(m,local,photos){for(const [id,it] of Object.entries(m.items)){const x=local.items[id];if(x&&x!==it)for(const k of CACHE_F)if(it[k]==null&&x[k]!=null)it[k]=x[k]}
-  for(const [id,r] of Object.entries(m.recipes||{}))if(r.img&&/^photo:/.test(r.img)){const p=photos&&photos[id];const l=local.recipes&&local.recipes[id];r.img=p||(l&&/^data:/.test(l.img||'')?l.img:'')}
+  for(const [id,r] of Object.entries(m.recipes||{}))if(r.img&&/^photo:/.test(r.img)){const p=photos&&photos[id];const l=local.recipes&&local.recipes[id];r.img=p||(l&&/^data:/.test(l.img||'')?l.img:r.img)}
   return m}
 let syncing=false,syncTimer=null,syncErr='';
 function scheduleSync(d=2500){clearTimeout(syncTimer);syncTimer=setTimeout(sync,d);pill()}
@@ -502,14 +528,14 @@ async function sync(){
   if(!navigator.onLine){pill();return}
   if(syncing){scheduleSync(3000);return}
   syncing=true;syncErr='';pill();
-  try{const startSeq=seq;let localChanged=false,needPush;
+  try{if(!hydrated)await hydrate();const startSeq=seq;let localChanged=false,needPush;
     /* nothing new elsewhere since last time? then skip the download */
     const ver=cfg.gistVer?await remoteVersion():'';
     if(ver&&ver===cfg.gistVer&&cfg.syncSig){needPush=sig(S)!==cfg.syncSig;logEv('sync','No changes elsewhere, download skipped')}
     else{const remote=await pullGist();const before=sig(S);const m=keepLocal(merge(S,remote),S,pullGist.photos);
       localChanged=sig(m)!==before;needPush=sig(m)!==sig(remote);S=m;flushSave();cfg.gistVer=pullGist.ver;logEv('sync','Downloaded'+(localChanged?' changes from another device':''))}
     let w='';try{w=JSON.stringify(widgetData())}catch{}const wKey=w.replace(/"at":"[^"]*",/,'');const sendW=!!w&&wKey!==widgetSent;
-    const [wire,ph]=toWire(S);const ps=photoSig(ph);const sendP=ps!==(cfg.photoSig||'');
+    const [wire,ph]=toWire(S);const ps=photoSig(ph);const missingPh=Object.values(S.recipes||{}).some(r=>/^photo:/.test(r.img||''));const sendP=!missingPh&&ps!==(cfg.photoSig||'');
     if(needPush||sendW||sendP){const files={};if(needPush||sendP)files[GIST_FILE]={content:JSON.stringify(wire)};if(sendP)files[PHOTO_FILE]={content:JSON.stringify(ph)};if(sendW)files[WIDGET_FILE]={content:w};
       const r=await gh('/gists/'+cfg.gist,{method:'PATCH',body:JSON.stringify({files})});cfg.gistVer=(r&&r.history&&r.history[0]&&r.history[0].version)||'';
       if(sendW){widgetSent=wKey;ls.set('shelf.widgetSent',wKey)}if(sendP)cfg.photoSig=ps;logEv('sync','Uploaded'+(needPush?' changes':'')+(sendP?' + photos':'')+(sendW?' + widget':''),Math.round((files[GIST_FILE]||{content:''}).content.length/1024)+' KB')}
@@ -1059,7 +1085,7 @@ function sortBy(a,mode){const cmp={
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
 function sortSel(key,type){const cur=view.sort[key]||(TYPES[key]?'smart':'custom');return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
 /* Automatic order, per type and status (Setup's sort menu can still pick another) */
-const SMART_CUSTOM={book:['want'],comic:['want'],game:['next'],tv:['next'],film:['next']};
+const SMART_CUSTOM={book:['want'],game:['next'],tv:['next'],film:['next']};
 const smartCustom=(type,st)=>(SMART_CUSTOM[type]||[]).includes(st);
 const upd=i=>i.act||i.u||0,holdAt=i=>i.holdAt||i.u||0;
 const seenOn=i=>i.doneDate||(isDay(i.visit)?i.visit:'')||'';
@@ -1084,6 +1110,8 @@ function smartCmp(type,st){
     if(st==='doing')return (x,y)=>(dkey(x.visit)||'~').localeCompare(dkey(y.visit)||'~')||runKey(x).localeCompare(runKey(y));
     return (x,y)=>((isDay(x.visit)?x.visit:runKey(x))).localeCompare(isDay(y.visit)?y.visit:runKey(y))}
   /* weekly pull: next issue soonest first; then series with nothing announced, latest issue first */
+  /* comics you haven't finished: in release order, oldest run first (by the run's start, then its first issue) */
+  if(type==='comic'&&['want','doing','hold'].includes(st)){const k=i=>{const o=origKey(i);const f=(i.iss||[]).map(x=>x[3]).filter(Boolean).sort()[0]||'';return (o&&o!=='~'?o:f?f:'9999')+'|'+f};return (x,y)=>k(x).localeCompare(k(y))}
   if(type==='comic'&&st==='pull')return (x,y)=>{const a=nextIssueOut(x),b=nextIssueOut(y);if(a&&b)return a.date.localeCompare(b.date);if(a||b)return a?-1:1;return lastIssueOut(y).localeCompare(lastIssueOut(x))};
   if(type==='game'&&st==='want'){const gk=i=>dkey(i.first)||dkey(i.rel)||(yearOf(i)?yearOf(i)+'-99-99':'~');return (x,y)=>gk(x).localeCompare(gk(y))}
   if((type==='tv'||type==='film')&&st==='want'){const cut=new Date(Date.now()-365*864e5).toISOString().slice(0,10);
@@ -1419,7 +1447,7 @@ function guessRType(title,tags){const t=norm([title,...(tags||[])].join(' '));
   if(/\b(side|side dish|sides|accompaniment)(?:s|es)?\b/.test(t))return 'side';
   if(/\b(main|main course|mains|entree)(?:s|es)?\b/.test(t))return 'main';
   if(/\b(dinner|lunch|supper|one pot|traybake|one pan)(?:s|es)?\b/.test(t))return 'meal';return ''}
-function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([['stale','most'].includes(view.ksort)?(lastCooked(r)?'made '+ago(lastCooked(r)):'not made yet'):'',rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
+function recipeCard(r){const t=recTime(r);return `<div class="card"><button class="card" data-act="ropen" data-id="${esc(r.id)}" aria-label="${esc(r.title)}"><span class="poster" style="--t:var(--recipe)">${r.img&&!/^photo:/.test(r.img)?`<img src="${esc(r.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:`<span class="ph">${esc((r.title||'?').slice(0,1))}</span>`}</span><span class="t">${esc(r.title||'Untitled')}</span><span class="s">${esc([['stale','most'].includes(view.ksort)?(lastCooked(r)?'made '+ago(lastCooked(r)):'not made yet'):'',rtLabel(r.rtype),r.cuisine,fmtMins(t),r.serves?'serves '+r.serves:''].filter(Boolean).join(' · '))}</span></button></div>`}
 function kitchenList(q,tag,cu,ty){const w=norm(q||'').split(' ').filter(Boolean);let rs=recipes();if(ty)rs=rs.filter(r=>r.rtype===ty);
   if(tag)rs=rs.filter(r=>(r.tags||[]).includes(tag));if(cu)rs=rs.filter(r=>r.cuisine===cu);if(w.length)rs=rs.filter(r=>{const n=norm([r.title,r.cuisine||'',(r.tags||[]).join(' '),(r.ings||[]).map(o=>o&&(o.item||o.h)).join(' ')].join(' '));return w.every(x=>n.includes(x))});
   const ks=view.ksort||'new';
@@ -1474,7 +1502,7 @@ function reditSheet(){const s=view.sheet,d=s.draft||{};const fv=(k,v)=>s.form&&s
 function recipeSheet(){const s=view.sheet,r=S.recipes[s.id];if(!r)return '';const us=isUS(r),metric=!s.orig,serves=s.serves||r.serves||0,k=r.serves&&serves?serves/r.serves:1;
   const anyConv=ingsOf(r).some(o=>o&&!o.h&&toMetric(o,us)!==o)||(r.steps||[]).some(x=>x.t&&stepMetric(x.t,us)!==x.t)||(r.ings||[]).some(o=>o&&!o.h&&inlineMetric(o.raw||'',us)!==(o.raw||''));const t=recTime(r);
   return `<div class="sh-top"><span></span><span class="small muted">Recipe</span><button class="x" data-act="close" aria-label="Close">×</button></div>
-  ${r.img?`<img class="rhero" src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
+  ${r.img&&!/^photo:/.test(r.img)?`<img class="rhero" src="${esc(r.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
   <h2 style="margin:8px 0 4px">${esc(r.title)}</h2>
   <div class="small muted">${esc([rtLabel(r.rtype),r.cuisine||'',cookedLine(r),r.prep?'Prep '+fmtMins(r.prep):'',r.cook?'Cook '+fmtMins(r.cook):'',!r.prep&&!r.cook&&t?fmtMins(t):''].filter(Boolean).join(' · '))}${safeUrl(r.src)?` · <a href="${esc(r.src)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(r.src).hostname.replace(/^www\./,'')}catch{return 'Source'}})())}</a>`:''}</div>
   <div class="rbar">${r.serves?`<div class="stepper"><button class="btn sm" data-act="rserv" data-d="-1" aria-label="Fewer servings">−</button><span><b>${serves}</b> serving${serves==1?'':'s'}</span><button class="btn sm" data-act="rserv" data-d="1" aria-label="More servings">+</button></div>`:''}
@@ -2677,7 +2705,8 @@ function statusRows(){const d=view.statusData||{},rows=[];const add=(st,name,tex
   if(!cfg.token||!cfg.gist)add('off','Sync','Not set up on this device');else if(syncErr)add('bad','Sync',syncErr);else add(seq!==syncedSeq?'warn':'ok','Sync',(seq!==syncedSeq?'Changes waiting · ':'')+'last synced '+agoT(cfg.last));
   /* this device's storage */
   {let n=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=(localStorage.getItem(k)||'').length}}catch{}const pct=Math.round(n/5.2e6*100);const ph=Object.values(S.recipes||{}).filter(r=>/^data:/.test(r.img||'')).reduce((s,r)=>s+r.img.length,0);
-    add(pct>85?'bad':pct>65?'warn':'ok','Storage on this device',`${(n/1e6).toFixed(1)} MB used, about ${pct}% of the usual limit${ph>3e5?` · recipe photos are ${(ph/1e6).toFixed(1)} MB of that`:''}`)}
+    const big=ph+items().reduce((s,i)=>s+((i.eps||[]).length*40)+((i.iss||[]).length*30),0);
+    add(pct>85?'bad':pct>65?'warn':'ok','Storage on this device',`Library: ${(n/1e6).toFixed(2)} MB, about ${pct}% of the 5 MB limit${IDB.ok&&hydrated?` · photos and episode lists (about ${(big/1e6).toFixed(1)} MB) are kept separately, where there’s much more room`:' · photos and episode lists are in the same space'}`)}
   /* site build */
   {const b=d.build;if(!b)add('off','Site build',d.at?'No build report yet (it appears after the next build)':'Checking…');else{const bad_=Object.entries(b.steps||{}).filter(([,v])=>v&&v!=='success'&&v!=='skipped');add(bad_.length?'warn':'ok','Site build',`Built ${agoT(b.at)}${b.trigger?' ('+(b.trigger==='schedule'?'scheduled':b.trigger==='push'?'after an upload':b.trigger)+')':''}${bad_.length?' · '+bad_.map(([k])=>({feeds:'Goodreads/Letterboxd',listings:'Data Thistle',locg:'League of Comic Geeks'}[k]||k)).join(', ')+' step had a problem':''}`)}}
   /* feeds */
