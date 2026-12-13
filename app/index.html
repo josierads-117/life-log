@@ -731,8 +731,18 @@ function jsonp(url,cbParam){return new Promise((res,rej)=>{const cb='cvcb'+uid()
   sc.src=url+(url.includes('?')?'&':'?')+(cbParam?cbParam+'=':'format=jsonp&json_callback=')+cb;document.head.appendChild(sc)})}
 async function cv(path,params){if(!cfg.cv)throw new Error('No Comic Vine key');const d=await jsonp(`https://comicvine.gamespot.com/api/${path}/?api_key=${enc(cfg.cv.trim())}&${params}`);
   if(d.status_code!==1)throw new Error(d.error||'Comic Vine error');return d}
-async function cvSearch(q){const d=await cv('search',`resources=volume&limit=12&query=${enc(q)}&field_list=id,name,start_year,publisher,count_of_issues,image,site_detail_url`);
-  return (d.results||[]).map(v=>({title:v.name,first:v.start_year||'',sub:[v.start_year,v.publisher&&v.publisher.name,v.count_of_issues?v.count_of_issues+' issues':''].filter(Boolean).join(' · '),img:v.image&&(v.image.medium_url||v.image.small_url||v.image.original_url)||'',ext:{cv:v.id,cvUrl:v.site_detail_url}}))}
+const CV_F='id,name,start_year,publisher,count_of_issues,image,site_detail_url';
+const cvRes=v=>({title:v.name,first:v.start_year||'',year:v.start_year||'',pub:(v.publisher&&v.publisher.name)||'',sub:[v.start_year,v.publisher&&v.publisher.name,v.count_of_issues?v.count_of_issues+' issues':''].filter(Boolean).join(' · '),img:v.image&&(v.image.medium_url||v.image.small_url||v.image.original_url)||'',ext:{cv:v.id,cvUrl:v.site_detail_url},n:+v.count_of_issues||0});
+const CV_MAIN=/^(marvel|dc comics|image|dark horse comics|boom! studios|idw publishing|dynamite entertainment|oni press|titan comics|2000 ad|rebellion|archie comics|valiant|vertigo|wildstorm|skybound|fantagraphics|drawn & quarterly|top shelf productions|avatar press|aftershock comics|vault comics|ahoy comics|mad cave studios|bad idea|black mask studios|zenescope entertainment|scout comics|abstract studio|aspen mlt|humanoids)$/i;
+/* Comic Vine: a pasted link or id adds that exact volume; otherwise its search plus volumes with exactly this name, main English-language series first */
+async function cvSearch(q,ref={}){const link=/(?:4050-)(\d+)/.exec(q)||(/^\s*(\d{3,7})\s*$/.exec(q));
+  if(link){const d=await cv('volume/4050-'+link[1],'field_list='+CV_F);return d.results&&d.results.id?[cvRes(d.results)]:[]}
+  const big=!!(ref.year||ref.who);
+  const [s,v]=await Promise.all([cv('search',`resources=volume&limit=${big?50:20}&query=${enc(q)}&field_list=${CV_F}`).catch(()=>({results:[]})),
+    cv('volumes',`filter=name:${enc(q)}&limit=100&field_list=${CV_F}`).catch(()=>({results:[]}))]);
+  const seen=new Set(),all=[];for(const x of [...(v.results||[]),...(s.results||[])])if(x&&x.id&&!seen.has(x.id)){seen.add(x.id);all.push(x)}
+  const nq=norm(q);const score=x=>(norm(x.name)===nq?40:norm(x.name).startsWith(nq)?10:0)+(CV_MAIN.test((x.publisher&&x.publisher.name)||'')?25:0)+Math.min(30,Math.log2(1+(+x.count_of_issues||0))*4);
+  return all.sort((a,b)=>score(b)-score(a)).slice(0,big?60:20).map(cvRes)}
 async function loadIssues(it){const id=it.ext.cv;let off=0,all=[];
   for(let n=0;n<12;n++){const d=await cv('issues',`filter=volume:${enc(id)}&sort=cover_date:asc&limit=100&offset=${off}&field_list=id,issue_number,name,cover_date,store_date`);
     all=all.concat(d.results||[]);off+=100;if(off>=(d.number_of_total_results||0))break}
@@ -791,7 +801,7 @@ async function search(type,q,ref={}){const who=(ref.who||'').trim(),yr=/^\d{4}$/
   if(type==='tv'){const j=await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q));
     return j.slice(0,12).map(({show:s})=>({first:s.premiered||'',title:s.name,sub:[s.premiered&&s.premiered.slice(0,4),(s.network||s.webChannel||{}).name,s.status==='Ended'?'ended':''].filter(Boolean).join(' · '),img:s.image&&(s.image.medium||s.image.original),ext:{tvmaze:s.id,imdb:s.externals&&s.externals.imdb}}))}
   if(type==='album')return albumSearch(who?q+' '+who:q);
-  if(type==='comic'&&cfg.cv)return cvSearch(q);
+  if(type==='comic'&&cfg.cv)return cvSearch(q,{year:yr,who});
   if(type==='book'||type==='comic'){let [ol,gb]=await Promise.all([getJSON(`https://openlibrary.org/search.json?q=${enc(q)}${who&&type==='book'?'&author='+enc(who):''}&limit=${who||yr?30:12}&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,id_goodreads`).catch(()=>null),googleBooks(who&&type==='book'?q+' inauthor:'+who:q).catch(()=>null)]);if(!ol&&!gb)throw new Error(navigator.onLine?'Book search failed':'offline');
     const r=((ol||{}).docs||[]).map(d=>({first:d.first_publish_year?String(d.first_publish_year):'',title:d.title,author:d.author_name&&d.author_name[0],sub:[d.author_name&&d.author_name[0],d.first_publish_year].filter(Boolean).join(' · '),img:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`:'',pages:d.number_of_pages_median||0,ext:{ol:d.key,gr:d.id_goodreads&&d.id_goodreads[0],isbn:d.isbn&&d.isbn[0]}}));
     /* Google Books usually has a sharper cover: use it where the titles match */
@@ -2644,7 +2654,7 @@ async function loadCovers(it){const s=view.sheet;const seen=new Set(),list=[];co
 function addSheet(){const s=view.sheet;
   return `<div class="sh-top"><span class="small muted">${s.attach?'Find details':'Add'}${s.list&&S.lists[s.list]?' to '+esc(S.lists[s.list].name):''}</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${s.attach||s.lockType?'':`<div class="chips" role="group" aria-label="Type">${Object.entries(TYPES).filter(([k])=>isTab(k)||(s.list&&S.lists[s.list]&&!S.lists[s.list].type)).map(([k,v])=>`<button class="chip" data-act="atype" data-t="${k}" aria-pressed="${s.type===k}">${esc(v.name)}</button>`).join('')}</div>`}
-  <form id="af" class="form"><input type="search" id="aq" placeholder="Search ${esc(TYPES[s.type].name.toLowerCase())}" value="${esc(s.q||'')}" aria-label="Search" enterkeyhint="search" autocomplete="off"><button class="btn pri">Search</button>
+  <form id="af" class="form"><input type="search" id="aq" placeholder="${s.type==='comic'&&cfg.cv?'Search comics, or paste a Comic Vine link':'Search '+esc(TYPES[s.type].name.toLowerCase())}" value="${esc(s.q||'')}" aria-label="Search" enterkeyhint="search" autocomplete="off"><button class="btn pri">Search</button>
     <details class="refine" ${s.rw||s.ry?'open':''}><summary class="small">Narrow down${s.rw||s.ry?` · ${esc([s.rw,s.ry].filter(Boolean).join(', '))}`:''}</summary><div class="refrow">
       ${WHO[s.type]?`<label class="f">${esc(WHO[s.type])}<input type="text" id="aw" value="${esc(s.rw||'')}" autocomplete="off" enterkeyhint="search" placeholder="${esc(WHO_EG[s.type]||'')}"></label>`:''}
       <label class="f">Year<input type="text" id="ay" inputmode="numeric" maxlength="4" value="${esc(s.ry||'')}" autocomplete="off" enterkeyhint="search" placeholder="e.g. 2019"></label></div></details></form>
@@ -2699,8 +2709,8 @@ function statusReport(){const rows=statusRows(),api=apiTable(),L=(LOG||ls.get(LO
     '','RECENT PROBLEMS',...L.filter(e=>e[4]).slice(0,15).map(e=>`- ${when(e[0])} ${e[2]}${e[3]?' ('+e[3]+')':''}`),
     '','LIBRARY',`- ${items().length} items, ${Object.keys(S.recipes||{}).length} recipes, ${Object.keys(S.lists||{}).length} lists`].join('\n')}
 /* who made it, per type, for narrowing a search */
-const WHO={book:'Author',comic:'Writer or publisher',album:'Artist',tv:'Channel or network',theatre:'Venue or company',exhibition:'Venue',game:'Developer or publisher'};
-const WHO_EG={book:'e.g. Ursula Le Guin',comic:'e.g. Tom King or DC',album:'e.g. Joni Mitchell',tv:'e.g. BBC',theatre:'e.g. National Theatre',exhibition:'e.g. Tate Modern',game:'e.g. Nintendo'};
+const WHO={book:'Author',comic:'Publisher',album:'Artist',tv:'Channel or network',theatre:'Venue or company',exhibition:'Venue',game:'Developer or publisher'};
+const WHO_EG={book:'e.g. Ursula Le Guin',comic:'e.g. Marvel',album:'e.g. Joni Mitchell',tv:'e.g. BBC',theatre:'e.g. National Theatre',exhibition:'e.g. Tate Modern',game:'e.g. Nintendo'};
 const yrOfRes=r=>{const m=String(r.first||r.year||'').match(/\b(1[5-9]\d\d|20\d\d)\b/)||String(r.sub||'').match(/\b(1[5-9]\d\d|20\d\d)\b/);return m?m[1]:''};
 function refineRes(type,r,who,yr){const w=norm(who||''),y=String(yr||'').trim();return r.filter(x=>{
   if(w){const hay=norm([x.author,x.artist,x.sub,x.pub,x.dir,x.venue,(x.ext||{}).publisher].filter(Boolean).join(' '));if(!w.split(' ').every(p=>hay.includes(p)))return false}
