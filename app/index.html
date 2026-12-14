@@ -1824,7 +1824,14 @@ function migrateStaples(){/* pantry food uses standard names */let ch=0;for(cons
   const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
   for(const x of st){const id='p_'+x.id;if(!S.pantry[id]&&!S.del[id])S.pantry[id]={id,name:x.name,key:x.key,zone:'cupboard',st:'have',keep:1,u:now()};delete S.staples[x.id];S.del[x.id]=now()}persist()}
 
-function pRow(x){const z=x.zone,age=x.since?daysTo(x.since):null;const meta=[x.keep?'Always keep':'',z==='freezer'&&x.since?`in since ${fmtDate(x.since)}`:'',z==='fridge'&&x.since&&age<=-4&&x.st!=='out'?`<span class="over">bought ${ago(x.since)}</span>`:'',z==='freezer'&&x.n?`${x.n} portion${x.n===1?'':'s'}`:''].filter(Boolean).join(' · ');
+/* roughly how many days things keep in the fridge once bought, so only food that's actually getting on turns red */
+const FRIDGE_KEEP=[[/\b(fish|salmon|cod|haddock|prawns?|mince|liver)\b/,2],[/\b(chicken|turkey|pork|beef|lamb|steak|sausages?|duck)\b/,3],
+  [/\b(milk|cream|creme fraiche|crème fraîche|mozzarella|ricotta|burrata|fresh pasta|hummus|houmous|salad|lettuce|spinach|rocket|herbs?|coriander|basil|parsley|mint|berries|strawberries|raspberries|mushrooms?)\b/,5],
+  [/\b(yogh?urt|soft cheese|cream cheese|feta|halloumi|ham|bacon|chorizo|tofu|courgettes?|peppers?|broccoli|green beans|cucumber|tomatoes?|spring onions?|leeks?)\b/,7],
+  [/\b(eggs?|cheddar|parmesan|pecorino|gruyere|gruyère|manchego|red leicester|comte|comté|grana padano|hard cheese|carrots?|celery|cabbage|lemons?|limes?|apples?|ginger|beetroot)\b/,21],
+  [/\b(butter|cheese|jam|mustard|mayo|mayonnaise|ketchup|chutney|pickles?|sauce|paste|olives|capers|miso)\b/,30]];
+function fridgeDays(n){n=String(n||'').toLowerCase();for(const[r,d]of FRIDGE_KEEP)if(r.test(n))return d;return 5}
+function pRow(x){const z=x.zone,age=x.since?daysTo(x.since):null;const meta=[x.keep?'Always keep':'',z==='freezer'&&x.since?`in since ${fmtDate(x.since)}`:'',z==='fridge'&&x.since&&x.st!=='out'?(-age>=fridgeDays(x.name)?`<span class="over">bought ${ago(x.since)}, use soon</span>`:`bought ${ago(x.since)}`):'',z==='freezer'&&x.n?`${x.n} portion${x.n===1?'':'s'}`:''].filter(Boolean).join(' · ');
   const onList=Object.values(S.shop||{}).some(s=>!s.done&&s.key===x.key&&s.src!=='check'&&(!x.loc||!(s.for||[]).length||(s.for||[]).includes(x.loc)));
   return `<div class="li${x.st==='out'?' pout':''}"><button class="stpill st-${x.st}" data-kp="pst" data-id="${esc(x.id)}" aria-label="${esc(x.name)}: ${ST_LBL[x.st]}, tap to change">${ST_LBL[x.st]}</button><button class="grow plain" data-kp="pedit" data-id="${esc(x.id)}">${esc(x.name)}${meta?`<span class="meta" style="display:block">${meta}</span>`:''}</button>${x.st!=='have'?(onList?'<span class="small muted">on list</span>':`<button class="btn sm" data-kp="plist" data-id="${esc(x.id)}">Add to list</button>`):''}</div>`}
 function readyRow(x){const w=readyWant(x),h=x.have||0,d=daysTo(x.bb);const warn=d!=null&&d<=60;const u=w===1?(x.unit||'').replace(/(?<=[^s])s$/,''):(x.unit||'');
