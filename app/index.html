@@ -1081,7 +1081,7 @@ function sortBy(a,mode){const cmp={
   author:(x,y)=>String(x.sub||'~').toLowerCase().localeCompare(String(y.sub||'~').toLowerCase()),
   date:(x,y)=>(dkey(x.date)||'z').localeCompare(dkey(y.date)||'z'),
   release:(x,y)=>(relKey(x)||'z').localeCompare(relKey(y)||'z'),
-  director:(x,y)=>String(x.dir||'~').localeCompare(String(y.dir||'~'))||ordGet(x)-ordGet(y)}[mode];
+  director:(x,y)=>String(x.dir||'~').localeCompare(String(y.dir||'~'))||(origKey(x)||'~').localeCompare(origKey(y)||'~')}[mode];
   return cmp?a.sort((x,y)=>cmp(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title))):null}
 function sortSel(key,type){const cur=view.sort[key]||(TYPES[key]?'smart':'custom');return `<select class="sortsel" data-sk="${esc(key)}" aria-label="Sort" style="width:auto;flex:0 1 210px">${sortOpts(type).map(k=>`<option value="${k}" ${cur===k?'selected':''}>${esc(SORTS[k])}</option>`).join('')}</select>`}
 /* Automatic order, per type and status (Setup's sort menu can still pick another) */
@@ -1120,7 +1120,7 @@ function smartCmp(type,st){
     return (x,y)=>band(x)-band(y)||wantKey(x).localeCompare(wantKey(y))}
   if(st==='doing')return (x,y)=>upd(y)-upd(x);
   return null}
-function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}
+function sortItems(a,st,mode,ctx){if(mode==='director'){a.sort((x,y)=>(origKey(x)||'~').localeCompare(origKey(y)||'~')||String(x.title).localeCompare(String(y.title)));return a}if(mode===undefined||mode==='custom')return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));if(mode&&mode!=='smart'){const r=sortBy(a,mode);if(r)return r}
   if(a.length&&a.every(i=>i.type===a[0].type)){const ty=a[0].type;if(smartCustom(ty,st))return a.sort((x,y)=>ordGet(x,ctx)-ordGet(y,ctx));const c=smartCmp(ty,st);if(c)return a.sort((x,y)=>c(x,y)||sortTitle(x.title).localeCompare(sortTitle(y.title)))}
   return a.sort(st==='done'?(x,y)=>(y.doneDate||'').localeCompare(x.doneDate||'')||(y.u-x.u):st==='want'?(x,y)=>(x.date&&y.date?x.date.localeCompare(y.date):x.date?-1:y.date?1:0)||(y.added||0)-(x.added||0):(x,y)=>(y.u||0)-(x.u||0))}
 let navFor=null;function renderNav(r){if(navFor===r&&$('#nav').firstChild)return;navFor=r;$('#nav').innerHTML=NAV.map(([k,n])=>`<a href="#${k}" ${r===k||(r.startsWith('list-')&&k==='lists')?'aria-current="page"':''}>${TYPES[k]?`<b style="background:var(--${k})"></b>`:''}${esc(n)}</a>`).join('');
@@ -1680,9 +1680,17 @@ function addShop(text,aisle){const raw=String(text||'').trim();if(!raw)return;co
   {const cn=canon(name);if(cn.known)name=cn.name}const key=canon(name).key;const ex=Object.values(S.shop||{}).find(x=>!x.done&&x.key===key&&x.src!=='check');
   if(ex&&!q){toast(name+' is already on the list');return}
   put('shop',{id:uid(),name,key,q,aisle:aisle||guessAisle(name),done:false,src:'own',for:[]},true)}
+/* the same food from different places (a recipe, the pantry, typed in) shows as one row with the amounts added up */
+function mergeQ(qs){qs=qs.map(q=>String(q||'').trim()).filter(Boolean);if(qs.length<2)return qs[0]||'';
+  const ps=qs.map(q=>/^(\d+(?:\.\d+)?)\s*([a-z~ ]*)$/i.exec(q));
+  if(ps.every(Boolean)){const kg=p=>p[2].trim()==='kg'?['g',1000]:p[2].trim()==='l'?['ml',1000]:[p[2].trim(),1];const us=new Set(ps.map(p=>kg(p)[0]));
+    if(us.size===1){const u=[...us][0];return fmtAmt(ps.reduce((t,p)=>t+parseFloat(p[1])*kg(p)[1],0),u.replace(/^~/,''))}}
+  return [...new Set(qs)].join(' + ')}
+function grpShop(xs){const m=new Map();for(const x of xs){const k=x.key||String(x.name).toLowerCase();(m.get(k)||m.set(k,[]).get(k)).push(x)}
+  return [...m.values()].map(g=>g.length===1?g[0]:{...(g.find(x=>x.q)||g[0]),id:g.map(x=>x.id).join(','),q:mergeQ(g.map(x=>x.q)),for:[...new Set(g.flatMap(x=>x.for||[]))],opt:g.every(x=>x.opt)?1:0,u:Math.max(...g.map(x=>x.u||0))})}
 function shopRow(x){return `<div class="li${x.opt?' sopt':''}"><button class="check" role="checkbox" aria-checked="${!!x.done}" aria-label="Got ${esc(x.name)}" data-kp="sdone" data-id="${esc(x.id)}"></button><button class="grow ${x.done?'done-t':''}" style="background:none;border:0;text-align:left;padding:0;color:inherit;font:inherit" data-kp="sedit" data-id="${esc(x.id)}">${esc(x.name)}${x.q?` <span class="sq">${esc(x.q)}</span>`:''}${x.for&&x.for.length?`<span class="meta" style="display:block">for ${esc(x.for.join(', '))}</span>`:''}</button></div>`}
 function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x.done&&x.src!=='check'),got=all.filter(x=>x.done&&x.src!=='check'),chk=all.filter(x=>x.src==='check');
-  const food=open.filter(x=>x.aisle!=='beauty'),beauty=open.filter(x=>x.aisle==='beauty');
+  const food=grpShop(open.filter(x=>x.aisle!=='beauty')),beauty=grpShop(open.filter(x=>x.aisle==='beauty'));
   const byAisle=AISLES.filter(a=>a[0]!=='beauty').map(([k,l])=>[l,food.filter(x=>(AISLES.some(a=>a[0]===x.aisle)?x.aisle:'other')===k).sort((a,b)=>a.name.localeCompare(b.name))]).filter(([,xs])=>xs.length);
   const stp=Object.values(S.staples||{}).sort((a,b)=>a.name.localeCompare(b.name));
   return `<section><h3>Food <small>${food.length}</small></h3>
@@ -1692,7 +1700,7 @@ function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x
   <section class="beautysec"><h3>Toiletries & beauty <small>${beauty.length}</small></h3>
     <form data-kpf="shopadd" data-aisle="beauty" class="form addrow"><input type="text" name="t" placeholder="Add an item, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
     ${beauty.length?`<div class="list">${beauty.sort((a,b)=>a.name.localeCompare(b.name)).map(shopRow).join('')}</div>`:''}</section>
-  ${got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><span class="rbtns"><button class="btn sm" data-kp="topantry">Put in pantry</button><button class="btn sm" data-kp="sclear">Clear</button></span></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:''}
+  ${(got=>got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><span class="rbtns"><button class="btn sm" data-kp="topantry">Put in pantry</button><button class="btn sm" data-kp="sclear">Clear</button></span></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:'')(grpShop(got))}
   <p class="small muted">Staples and what you have in now live in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button>. Ticked food and toiletries can go straight in with <b>Put in pantry</b>.</p>`}
 function shopEditSheet(){const x=S.shop[view.sheet.id];if(!x)return '';
   return `<div class="sh-top"><span></span><span class="small muted">Shopping item</span><button class="x" data-act="close" aria-label="Close">×</button></div>
@@ -1719,8 +1727,8 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   case'mklist':makeList();break;
   case'toplan':openSheet({kind:'toplan',rid:id});$('#sheet').scrollTop=0;break;
   case'toplanadd':{const r=S.recipes[s.rid];put('meals',{id:uid(),d:b.dataset.d,slot:b.dataset.s,rid:s.rid,serves:cfg.kserves||0},true);persist();s.lo=leftoverOffer(s.rid,b.dataset.d,b.dataset.s,cfg.kserves||0);renderSheet();kRefresh();toast(`${r?r.title:'Recipe'} added to ${b.dataset.s} on ${dayLbl(b.dataset.d)}`);break}
-  case'sdone':{const x=S.shop[id];if(x){x.done=!x.done;put('shop',x,true);persist();kRefresh()}break}
-  case'sedit':openSheet({kind:'shopedit',id});break;
+  case'sdone':{const xs=String(id).split(',').map(i=>S.shop[i]).filter(Boolean);if(xs.length){const d=!xs.every(x=>x.done);for(const x of xs){x.done=d;put('shop',x,true)}persist();kRefresh()}break}
+  case'sedit':openSheet({kind:'shopedit',id:String(id).split(',').find(i=>S.shop[i]&&S.shop[i].q)||String(id).split(',')[0]});break;
   case'sdel':{if(S.shop[id]){delete S.shop[id];S.del[id]=now();persist()}closeSheet();break}
   case'sclear':for(const x of Object.values(S.shop||{}))if(x.done&&x.src!=='check'){delete S.shop[x.id];S.del[x.id]=now()}persist();kRefresh();break;
   case'needit':{const x=S.shop[id];if(x){x.src='plan';x.aisle=guessAisle(x.name);put('shop',x,true);persist();kRefresh()}break}
@@ -1820,7 +1828,19 @@ const readyWant=x=>x.per?Math.ceil((x.want||1)*readyPeople()):(x.want||1);
 const daysTo=iso=>iso?Math.round((new Date(iso+'T12:00:00')-new Date(today()+'T12:00:00'))/864e5):null;
 const READY_KIT=[['Bottled water',9,'litres',1],['Tinned meat or fish',3,'tins',1],['Tinned vegetables or beans',3,'tins',1],['Tinned fruit',2,'tins',1],['Ready-to-eat soup or meals',2,'tins',1],['Crackers or oatcakes',1,'packs',1],['Dried fruit',1,'bags',1],['Nuts',1,'bags',1],['Cereal bars',3,'bars',1],['Long-life (UHT) milk',1,'cartons',0],['Peanut butter',1,'jars',0],['Manual tin opener',1,'',0]];
 /* staples move into the pantry as "always keep" cupboard items (same id on every device, so no doubles) */
-function migrateStaples(){/* pantry food uses standard names */let ch=0;for(const x of Object.values(S.pantry||{}))if(x.zone==='toiletries'&&!x.loc){x.loc='Home';x.u=now();ch=1}for(const x of Object.values(S.pantry||{})){if(!FOODZ(x.zone))continue;const c=canon(x.name);if(c.known&&(x.name!==c.name||x.key!==c.key)){x.name=c.name;x.key=c.key;x.u=now();ch=1}}if(ch)persist();
+/* Each food is in the pantry once. Fridge, cupboard and spice rack count as one place (eggs are in the fridge or
+   the cupboard, not both), the freezer is its own, and toiletries are once per place you keep them.
+   Doubles (from the old staples list, a rename, or two devices adding the same thing) are folded together. */
+const pGroup=x=>x.zone==='ready'?'ready':x.zone==='freezer'?'freezer':x.zone==='toiletries'?'t:'+(x.loc||'Home'):'food';
+const ST_RANK={have:0,low:1,out:2};
+function dedupePantry(){const seen=new Map();let ch=0;
+  for(const x of Object.values(S.pantry||{}).sort((a,b)=>(a.zone==='cupboard')-(b.zone==='cupboard')||(b.u||0)-(a.u||0))){if(!x.key)continue;const k=pGroup(x)+'|'+x.key;const a=seen.get(k);if(!a){seen.set(k,x);continue}
+    /* keep the first (a fridge or spice-rack entry beats a plain cupboard one, then the most recently changed) and fold the other in */
+    if(x.keep)a.keep=1;if((x.u||0)>(a.u||0)&&x.st)a.st=x.st;if(x.since&&(!a.since||x.since>a.since))a.since=x.since;if(x.n&&!a.n)a.n=x.n;
+    if(a.zone==='ready'){a.have=Math.max(a.have||0,x.have||0);a.want=Math.max(a.want||0,x.want||0)}
+    a.u=now();delete S.pantry[x.id];S.del[x.id]=now();ch=1}
+  return ch}
+function migrateStaples(){/* pantry food uses standard names */let ch=0;for(const x of Object.values(S.pantry||{}))if(x.zone==='toiletries'&&!x.loc){x.loc='Home';x.u=now();ch=1}for(const x of Object.values(S.pantry||{})){if(!FOODZ(x.zone))continue;const c=canon(x.name);if(c.known&&(x.name!==c.name||x.key!==c.key)){x.name=c.name;x.key=c.key;x.u=now();ch=1}}if(dedupePantry())ch=1;if(ch)persist();
   const st=Object.values(S.staples||{});if(!st.length)return;S.pantry=S.pantry||{};
   for(const x of st){const id='p_'+x.id;if(!S.pantry[id]&&!S.del[id])S.pantry[id]={id,name:x.name,key:x.key,zone:'cupboard',st:'have',keep:1,u:now()};delete S.staples[x.id];S.del[x.id]=now()}persist()}
 
@@ -1894,7 +1914,7 @@ function usedUpHTML(r){const keys=new Set(ingsOf(r).filter(o=>o&&!o.h).map(o=>ca
 
 function pAdd(z,text,loc){const raw=String(text||'').trim();if(!raw)return;let name=prettyName(raw)||raw;if(FOODZ(z)){const cn=canon(name);if(cn.known)name=cn.name}const key=FOODZ(z)?canon(name).key:shopKey(name);S.pantry=S.pantry||{};
   if(z==='ready'){put('pantry',{id:uid(),name,key,zone:'ready',have:0,want:1,unit:'',per:0},true);return}
-  const ex=pantry().find(x=>x.zone===z&&x.key===key&&(z!=='toiletries'||(x.loc||'Home')===(loc||'Home')));if(ex){ex.st='have';if(!['cupboard','spices','toiletries'].includes(z))ex.since=today();put('pantry',ex,true);return}
+  const g=pGroup({zone:z,loc});const ex=pantry().find(x=>pGroup(x)===g&&x.key===key);if(ex){ex.st='have';ex.zone=z;if(!['cupboard','spices','toiletries'].includes(z))ex.since=today();put('pantry',ex,true);return}
   put('pantry',{id:uid(),name,key,zone:z,st:'have',since:['cupboard','spices','toiletries'].includes(z)?'':today(),...(z==='toiletries'?{loc:loc||'Home'}:{})},true)}
 function toilToPantry(x){const places=(x.for||[]).filter(f=>tPlaces().includes(f));const mine=pantry('toiletries').filter(p=>p.key===x.key);
   const targets=places.length?places:mine.filter(p=>p.st!=='have').map(p=>p.loc||'');const list=targets.length?targets:(mine.length?[]:['Home']);
@@ -1925,10 +1945,10 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   }});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||!['padd','pedit'].includes(f.dataset.kpf))return;e.preventDefault();e.stopImmediatePropagation();const d=new FormData(f);
   if(f.dataset.kpf==='padd'){const z=f.dataset.zone,loc=f.dataset.loc||'';pAdd(z,d.get('t'),loc);persist();const keep=document.activeElement===f.querySelector('input');kRefresh();const ni=$(`form[data-kpf=padd][data-zone=${z}]${loc?`[data-loc="${CSS.escape(loc)}"]`:''} input`);if(ni){ni.value='';if(keep)ni.focus()}return}
-  const x=S.pantry[view.sheet.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name;Object.assign(x,{name,key:shopKey(name)});
+  const x=S.pantry[view.sheet.id];if(!x)return;const name=String(d.get('name')||'').trim()||x.name;Object.assign(x,{name,key:FOODZ(x.zone)||FOODZ(String(d.get('zone')||''))?canon(name).key:shopKey(name)});
   if(x.zone==='ready')Object.assign(x,{have:Math.max(0,+d.get('have')||0),want:Math.max(0,+d.get('want')||0),unit:String(d.get('unit')||'').trim(),bb:String(d.get('bb')||''),per:d.get('per')?1:0});
   else Object.assign(x,{...(d.has('loc')?{loc:String(d.get('loc')||'').trim()}:{}),zone:String(d.get('zone')||x.zone),since:String(d.get('since')||''),keep:d.get('keep')?1:0,n:d.has('n')?(+d.get('n')||0):x.n});
-  put('pantry',x,true);persist();closeSheet()},true);
+  put('pantry',x,true);dedupePantry();persist();closeSheet()},true);
 
 /* ===================== Kitchen: standard ingredient names ===================== */
 /* One standard (UK) name per ingredient; "Name|alias|alias". Matching is exact after
@@ -2502,9 +2522,26 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(deferred&&!editingIn
 let bgT=null;const idle=window.requestIdleCallback?(f=>requestIdleCallback(f,{timeout:600})):(f=>setTimeout(f,120));
 function renderAll(){if(view.sheet&&$('#scrim').classList.contains('on')){if(!['redit','radd'].includes(view.sheet.kind))renderSheet();pill();if(!bgT)bgT=idle(()=>{bgT=null;renderMain()});return}
   if(bgT){(window.cancelIdleCallback||clearTimeout)(bgT);bgT=null}renderMain()}
+/* Redrawing the page (after a sync, an edit, closing a sheet) must not move it. Cards off screen are only sized
+   roughly until you reach them, and iPhone Safari doesn't correct for that, so we pin the first thing on screen
+   to the same spot. */
+let lastR=null;
+function keepPlace(m){
+  for(const e of m.querySelectorAll('[data-id]')){const b=e.getBoundingClientRect();if(b.bottom>0&&b.height)return{id:e.dataset.id,act:e.dataset.act||'',top:b.top}}return null}
+function putPlace(m,anc){
+  if(!anc)return;const e=m.querySelector(`[data-id="${CSS.escape(anc.id)}"]${anc.act?`[data-act="${CSS.escape(anc.act)}"]`:''}`)||m.querySelector(`[data-id="${CSS.escape(anc.id)}"]`);if(!e)return;
+  /* cards near the screen settle their real size over the next couple of frames, so check again then */
+  pin={e,top:anc.top,until:performance.now()+800};pinFix();requestAnimationFrame(()=>{pinFix();requestAnimationFrame(pinFix)});
+  if(!pinRO&&window.ResizeObserver){pinRO=new ResizeObserver(pinFix);pinRO.observe(m)}}
+/* for a moment after a redraw, keep the pinned card still while sizes settle; your own scrolling lets go at once */
+let pin=null,pinRO=null;
+function pinFix(){if(!pin)return;if(performance.now()>pin.until||!pin.e.isConnected){pin=null;return}const d=pin.e.getBoundingClientRect().top-pin.top;if(Math.abs(d)>1)scrollBy(0,d)}
+for(const ev of ['touchstart','wheel','keydown'])addEventListener(ev,()=>{pin=null},{passive:true,capture:true});
 function renderMain(){const r=(location.hash.slice(1)||'home');renderNav(r);const m=$('#main');
   const prevQ=document.activeElement&&document.activeElement.id==='q';
-  if(editingIn(m)){deferred=true}else m.innerHTML=isTab(r)?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
+  if(editingIn(m)){deferred=true}else{const same=lastR===r,anc=same?keepPlace(m):null;
+    m.innerHTML=isTab(r)?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
+    lastR=r;putPlace(m,anc)}
   if(prevQ&&!deferred){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
   $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&['plan','pantry'].includes(view.ktab))$('#fab').hidden=true;
   if(view.sheet&&!['redit','radd'].includes(view.sheet.kind)&&!$('#scrim').classList.contains('on'))renderSheet();pill()}
