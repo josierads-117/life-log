@@ -319,7 +319,7 @@ section>h3>a{font-weight:400}
 .list+.aisle,.aisle{margin:var(--s3) 0 var(--s1);text-transform:uppercase;letter-spacing:.05em;font-size:12px}
 section>h3+.addrow+.aisle,section>h3+form+.aisle{margin-top:0}
 /* Kitchen tabs, plan, shopping */
-.ktabs{margin-bottom:var(--s4)}
+.ktabs{margin-bottom:var(--s4);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}.ktabs::-webkit-scrollbar{display:none}.ktabs .chip{flex:none}
 .ktabs small{font-size:12px;opacity:.75;margin-left:4px}
 .wkbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s3)}
 .wkbar .btn{min-width:44px;font-size:20px;line-height:1}
@@ -1615,8 +1615,8 @@ function kRefresh(){const m=$('#main');if((location.hash.slice(1)||'home')!=='ki
 
 /* ---------- Kitchen tabs ---------- */
 function kTabs(){const n=Object.values(S.shop||{}).filter(x=>!x.done&&x.src!=='check').length;const t=view.ktab||'recipes';
-  return `<div class="chips ktabs" id="ktabs" role="tablist">${[['recipes','Recipes'],['plan','Plan'],['shop','Shopping'+(n?` <small>${n}</small>`:'')],['pantry','Pantry']].map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${t===k}" data-kp="ktab" data-t="${k}">${l}</button>`).join('')}</div>`}
-function kBody(){migrateStaples();const t=view.ktab||'recipes';return t==='plan'?vPlan():t==='shop'?vShop():t==='pantry'?vPantry():kRecipes()}
+  return `<div class="chips ktabs" id="ktabs" role="tablist">${[['recipes','Recipes'],['plan','Plan'],['shop','Shopping'+(n?` <small>${n}</small>`:'')],['pantry','Pantry'],['toil','Toiletries'+((m=>m?` <small>${m}</small>`:'')(pantry('toiletries').filter(x=>x.st!=='have').length))]].map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${t===k}" data-kp="ktab" data-t="${k}">${l}</button>`).join('')}</div>`}
+function kBody(){migrateStaples();const t=view.ktab||'recipes';return t==='plan'?vPlan():t==='shop'?vShop():t==='pantry'?vPantry():t==='toil'?vToil():kRecipes()}
 
 /* ---------- plan ---------- */
 function vPlan(){const m=curWeek(),t=today();const days=[...Array(7)].map((_,i)=>addD(m,i));
@@ -1701,7 +1701,7 @@ function vShop(){const all=Object.values(S.shop||{});const open=all.filter(x=>!x
     <form data-kpf="shopadd" data-aisle="beauty" class="form addrow"><input type="text" name="t" placeholder="Add an item, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
     ${beauty.length?`<div class="list">${beauty.sort((a,b)=>a.name.localeCompare(b.name)).map(shopRow).join('')}</div>`:''}</section>
   ${(got=>got.length?`<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">In the basket <small>${got.length}</small></h3><span class="rbtns"><button class="btn sm" data-kp="topantry">Put in pantry</button><button class="btn sm" data-kp="sclear">Clear</button></span></div><div class="list">${got.sort((a,b)=>(b.u||0)-(a.u||0)).map(shopRow).join('')}</div></section>`:'')(grpShop(got))}
-  <p class="small muted">Staples and what you have in now live in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button>. Ticked food and toiletries can go straight in with <b>Put in pantry</b>.</p>`}
+  <p class="small muted">What you have in lives in <button class="linkish" data-kp="ktab" data-t="pantry">Pantry</button> and <button class="linkish" data-kp="ktab" data-t="toil">Toiletries</button>. Ticked things can go straight back in with <b>Put in pantry</b>.</p>`}
 function shopEditSheet(){const x=S.shop[view.sheet.id];if(!x)return '';
   return `<div class="sh-top"><span></span><span class="small muted">Shopping item</span><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form data-kpf="shopedit" class="form"><label class="f" style="flex-basis:100%">Item<input type="text" name="name" value="${esc(x.name)}" required></label>
@@ -1867,6 +1867,12 @@ function toiletriesSec(){const all=pantry('toiletries');const srt=xs=>xs.sort((a
   return `<section class="toilsec"><h3>Toiletries & beauty <small>${all.filter(x=>x.st!=='out').length}</small></h3>
   <div class="chips" role="tablist">${tabs.map(([k,l])=>`<button class="chip" role="tab" aria-pressed="${view.tloc===k}" data-kp="tloc" data-t="${esc(k)}">${esc(l)}${need(k)?` <small class="lowdot">${need(k)} low</small>`:''}</button>`).join('')}</div>
   ${block(view.tloc,'')}</section>`}
+/* Toiletries have their own Kitchen tab: what you have in each place, plus what's on the shopping list for them */
+function vToil(){const buy=grpShop(Object.values(S.shop||{}).filter(x=>!x.done&&x.src!=='check'&&x.aisle==='beauty')).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="ptop"><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>${toiletriesSec()}
+  <section><h3>To buy <small>${buy.length}</small></h3>
+    <form data-kpf="shopadd" data-aisle="beauty" class="form addrow"><input type="text" name="t" placeholder="Add to the shopping list, e.g. shampoo" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>
+    ${buy.length?`<div class="list">${buy.map(shopRow).join('')}</div>`:'<p class="small muted">Nothing on the list. These also show on the Shopping tab.</p>'}</section>`}
 function vPantry(){const t=today();
   const zone=(z,l,hint)=>{const xs=pantry(z).sort((a,b)=>(a.st==='out')-(b.st==='out')||(b.keep?1:0)-(a.keep?1:0)||a.name.localeCompare(b.name));
     return `<section><h3>${l} <small>${xs.filter(x=>x.st!=='out').length}</small></h3>
@@ -1875,7 +1881,7 @@ function vPantry(){const t=today();
     ${z==='spices'?(()=>{const have=new Set(xs.map(x=>x.key));const sug=['Salt','Black pepper','Smoked paprika','Ground cumin','Ground coriander','Turmeric','Chilli flakes','Cinnamon','Dried oregano','Garam masala','Bay leaves','Nutmeg'].filter(x=>!have.has(shopKey(x)));return sug.length?`<div class="chiplbl small muted">Quick add</div><div class="chips">${sug.map(x=>`<button class="chip" data-kp="spquick" data-t="${x}">+ ${x}</button>`).join('')}</div>`:''})():''}</section>`};
   const rd=pantry('ready').sort((a,b)=>a.name.localeCompare(b.name));const ok=rd.filter(x=>(x.have||0)>=readyWant(x)).length;const exp=rd.filter(x=>x.bb&&daysTo(x.bb)<=60).length;
   return `<datalist id="canonlist">${canonNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="ptop"><button class="btn pri" data-kp="cancook">What can I make?</button><p class="small muted">Tap Have / Low / Out to change. Low and out things can go straight on the shopping list.</p></div>
-  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}${zone('spices','Spice rack','Add a spice, e.g. smoked paprika')}${toiletriesSec()}
+  ${zone('fridge','Fridge','Add to the fridge, e.g. feta')}${zone('freezer','Freezer','Add to the freezer, e.g. chilli')}${zone('cupboard','Cupboard','Add to the cupboard, e.g. rice')}${zone('spices','Spice rack','Add a spice, e.g. smoked paprika')}
   <section class="readysec"><h3>Be Ready <small>${rd.length?`${ok} of ${rd.length} stocked`:'emergency supplies'}</small></h3>
     <p class="small muted">Food and water to last 3 days without power, water or shops: food that needs no cooking or fridge, and 3 litres of water per person per day. Stock what you’d normally eat and swap things in before their dates.</p>
     <div class="servrow"><span class="small muted">For</span><button class="btn sm" data-kp="rpeople" data-d="-1" aria-label="Fewer people">−</button><b>${readyPeople()} ${readyPeople()===1?'person':'people'}</b><button class="btn sm" data-kp="rpeople" data-d="1" aria-label="More people">+</button></div>
@@ -2543,7 +2549,8 @@ function renderMain(){const r=(location.hash.slice(1)||'home');renderNav(r);cons
     m.innerHTML=isTab(r)?vType(r):r==='lists'?vLists():r.startsWith('list-')?vList(r.slice(5)):r==='friends'?vFriends():r==='admin'?vAdmin():r==='kitchen'?vKitchen():r==='setup'?vSetup():r==='import'?vImport():vHome();
     lastR=r;putPlace(m,anc)}
   if(prevQ&&!deferred){const q=$('#q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
-  $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&['plan','pantry'].includes(view.ktab))$('#fab').hidden=true;
+  $('#fab').hidden=['setup','import'].includes(r);$('#fab').textContent=r==='friends'?'+ Friend':r==='admin'?'+ Task':r==='kitchen'?(view.ktab==='shop'?'+ Item':'+ Recipe'):'+ Add';if(r==='kitchen'&&['plan','pantry','toil'].includes(view.ktab))$('#fab').hidden=true;
+  {const kt=$('#ktabs'),on=kt&&kt.querySelector('[aria-pressed=true]');if(on){const over=on.offsetLeft+on.offsetWidth-kt.clientWidth;kt.scrollLeft=over>0?over+16:0}}
   if(view.sheet&&!['redit','radd'].includes(view.sheet.kind)&&!$('#scrim').classList.contains('on'))renderSheet();pill()}
 
 /* ---------- sheets ---------- */
